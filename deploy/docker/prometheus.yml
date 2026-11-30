@@ -8,9 +8,9 @@ scrape_configs:
   - job_name: "xflows-api"
     metrics_path: /metrics
     static_configs:
-      - targets: ["api:8000"]
+      - targets: ["api:10101"]
 
   - job_name: "xflows-worker"
     metrics_path: /metrics
     static_configs:
-      - targets: ["worker:9464"]
+      - targets: ["worker:10102"]

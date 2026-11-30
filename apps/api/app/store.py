@@ -13,7 +13,9 @@ from redis.asyncio import Redis
 from xflows_engine.context import SECRET_KEY_PATTERN
 
 from .models import (
+    KnowledgeDocumentRecord,
     ProjectCreateRequest,
+    ProjectFileRecord,
     ProjectRecord,
     ProjectUpdateRequest,
     RunEvent,
@@ -191,6 +193,40 @@ class BaseStore(ABC):
     @abstractmethod
     async def find_run_by_idempotency_key(self, workflow_id: str, idempotency_key: str) -> RunRecord | None: ...
 
+    # --- Knowledge base (XP-6) ---
+    @abstractmethod
+    async def add_knowledge_document(
+        self, record: KnowledgeDocumentRecord, content: str, chunks: list[str]
+    ) -> KnowledgeDocumentRecord: ...
+
+    @abstractmethod
+    async def list_knowledge_documents(
+        self, project_id: str, collection: str | None = None
+    ) -> list[KnowledgeDocumentRecord]: ...
+
+    @abstractmethod
+    async def delete_knowledge_document(self, project_id: str, doc_id: str) -> bool: ...
+
+    @abstractmethod
+    async def list_knowledge_chunks(self, project_id: str, collection: str) -> list[dict]:
+        """Every chunk of a collection as {docId, docName, chunkIndex, text}."""
+
+    # --- Project files: templates and generated documents ---
+    @abstractmethod
+    async def add_project_file(self, record: ProjectFileRecord, content: bytes) -> ProjectFileRecord: ...
+
+    @abstractmethod
+    async def list_project_files(self, project_id: str, kind: str | None = None) -> list[ProjectFileRecord]: ...
+
+    @abstractmethod
+    async def get_project_file(self, project_id: str, file_id: str) -> ProjectFileRecord | None: ...
+
+    @abstractmethod
+    async def get_project_file_content(self, project_id: str, file_id: str) -> bytes | None: ...
+
+    @abstractmethod
+    async def delete_project_file(self, project_id: str, file_id: str) -> bool: ...
+
 
 class InMemoryStore(BaseStore):
     def __init__(self) -> None:
@@ -202,6 +238,9 @@ class InMemoryStore(BaseStore):
         self.triggers: dict[str, dict[str, TriggerRecord]] = defaultdict(dict)
         self.idempotency_index: dict[tuple[str, str], str] = {}
         self.project_secrets: dict[tuple[str, str], tuple[str, datetime]] = {}
+        # doc id -> (record, chunks); the content is not needed once chunked.
+        self.knowledge: dict[str, tuple[KnowledgeDocumentRecord, list[str]]] = {}
+        self.project_files: dict[str, tuple[ProjectFileRecord, bytes]] = {}
         self._event_counter = 0
 
     async def close(self) -> None:
@@ -341,6 +380,10 @@ class InMemoryStore(BaseStore):
                 run.projectId = None
         for trigger_id in list(self.triggers.get(project_id, {})):
             del self.triggers[project_id][trigger_id]
+        for doc_id in [doc_id for doc_id, (record, _) in self.knowledge.items() if record.projectId == project_id]:
+            del self.knowledge[doc_id]
+        for file_id in [file_id for file_id, (record, _) in self.project_files.items() if record.projectId == project_id]:
+            del self.project_files[file_id]
         return True
 
     async def delete_trigger(self, project_id: str, trigger_id: str) -> bool:
@@ -492,6 +535,63 @@ class InMemoryStore(BaseStore):
         if not existing_id:
             return None
         return self.runs.get(existing_id)
+
+    async def add_knowledge_document(
+        self, record: KnowledgeDocumentRecord, content: str, chunks: list[str]
+    ) -> KnowledgeDocumentRecord:
+        self.knowledge[record.id] = (record, list(chunks))
+        return record
+
+    async def list_knowledge_documents(
+        self, project_id: str, collection: str | None = None
+    ) -> list[KnowledgeDocumentRecord]:
+        records = [
+            record
+            for record, _ in self.knowledge.values()
+            if record.projectId == project_id and (collection is None or record.collection == collection)
+        ]
+        return sorted(records, key=lambda record: (record.collection, record.name, record.id))
+
+    async def delete_knowledge_document(self, project_id: str, doc_id: str) -> bool:
+        entry = self.knowledge.get(doc_id)
+        if not entry or entry[0].projectId != project_id:
+            return False
+        del self.knowledge[doc_id]
+        return True
+
+    async def list_knowledge_chunks(self, project_id: str, collection: str) -> list[dict]:
+        return [
+            {"docId": record.id, "docName": record.name, "chunkIndex": index, "text": text}
+            for record in await self.list_knowledge_documents(project_id, collection)
+            for index, text in enumerate(self.knowledge[record.id][1])
+        ]
+
+    async def add_project_file(self, record: ProjectFileRecord, content: bytes) -> ProjectFileRecord:
+        self.project_files[record.id] = (record, content)
+        return record
+
+    async def list_project_files(self, project_id: str, kind: str | None = None) -> list[ProjectFileRecord]:
+        records = [
+            record
+            for record, _ in self.project_files.values()
+            if record.projectId == project_id and (kind is None or record.kind == kind)
+        ]
+        return sorted(records, key=lambda record: record.createdAt, reverse=True)
+
+    async def get_project_file(self, project_id: str, file_id: str) -> ProjectFileRecord | None:
+        entry = self.project_files.get(file_id)
+        return entry[0] if entry and entry[0].projectId == project_id else None
+
+    async def get_project_file_content(self, project_id: str, file_id: str) -> bytes | None:
+        entry = self.project_files.get(file_id)
+        return entry[1] if entry and entry[0].projectId == project_id else None
+
+    async def delete_project_file(self, project_id: str, file_id: str) -> bool:
+        entry = self.project_files.get(file_id)
+        if not entry or entry[0].projectId != project_id:
+            return False
+        del self.project_files[file_id]
+        return True
 
 
 class PostgresStore(BaseStore):
@@ -920,6 +1020,154 @@ class PostgresStore(BaseStore):
             name,
         )
         return value
+
+    @staticmethod
+    def _knowledge_row_to_record(row: asyncpg.Record) -> KnowledgeDocumentRecord:
+        return KnowledgeDocumentRecord(
+            id=row["id"],
+            projectId=row["project_id"],
+            collection=row["collection"],
+            name=row["name"],
+            contentType=row["content_type"],
+            sizeBytes=row["size_bytes"],
+            chunkCount=row["chunk_count"],
+            createdAt=row["created_at"],
+        )
+
+    async def add_knowledge_document(
+        self, record: KnowledgeDocumentRecord, content: str, chunks: list[str]
+    ) -> KnowledgeDocumentRecord:
+        await self.pool.execute(
+            """
+            INSERT INTO knowledge_documents
+                (id, project_id, collection, name, content_type, size_bytes, chunk_count, content, chunks, created_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10)
+            """,
+            record.id,
+            record.projectId,
+            record.collection,
+            record.name,
+            record.contentType,
+            record.sizeBytes,
+            record.chunkCount,
+            content,
+            json.dumps(chunks, ensure_ascii=False),
+            record.createdAt,
+        )
+        return record
+
+    async def list_knowledge_documents(
+        self, project_id: str, collection: str | None = None
+    ) -> list[KnowledgeDocumentRecord]:
+        rows = await self.pool.fetch(
+            """
+            SELECT id, project_id, collection, name, content_type, size_bytes, chunk_count, created_at
+            FROM knowledge_documents
+            WHERE project_id = $1 AND ($2::text IS NULL OR collection = $2)
+            ORDER BY collection, name, id
+            """,
+            project_id,
+            collection,
+        )
+        return [self._knowledge_row_to_record(row) for row in rows]
+
+    async def delete_knowledge_document(self, project_id: str, doc_id: str) -> bool:
+        result = await self.pool.execute(
+            "DELETE FROM knowledge_documents WHERE project_id = $1 AND id = $2",
+            project_id,
+            doc_id,
+        )
+        return result.endswith(" 1")
+
+    async def list_knowledge_chunks(self, project_id: str, collection: str) -> list[dict]:
+        rows = await self.pool.fetch(
+            """
+            SELECT id, name, chunks FROM knowledge_documents
+            WHERE project_id = $1 AND collection = $2
+            ORDER BY name, id
+            """,
+            project_id,
+            collection,
+        )
+        return [
+            {"docId": row["id"], "docName": row["name"], "chunkIndex": index, "text": text}
+            for row in rows
+            for index, text in enumerate(_decode_json_maybe(row["chunks"]) or [])
+        ]
+
+    @staticmethod
+    def _file_row_to_record(row: asyncpg.Record) -> ProjectFileRecord:
+        return ProjectFileRecord(
+            id=row["id"],
+            projectId=row["project_id"],
+            runId=row["run_id"],
+            kind=row["kind"],
+            name=row["name"],
+            contentType=row["content_type"],
+            sizeBytes=row["size_bytes"],
+            sha256=row["sha256"],
+            createdAt=row["created_at"],
+            url=f"/projects/{row['project_id']}/files/{row['id']}/content",
+        )
+
+    async def add_project_file(self, record: ProjectFileRecord, content: bytes) -> ProjectFileRecord:
+        await self.pool.execute(
+            """
+            INSERT INTO project_files
+                (id, project_id, run_id, kind, name, content_type, size_bytes, sha256, content, created_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+            """,
+            record.id,
+            record.projectId,
+            record.runId,
+            record.kind,
+            record.name,
+            record.contentType,
+            record.sizeBytes,
+            record.sha256,
+            content,
+            record.createdAt,
+        )
+        return record
+
+    async def list_project_files(self, project_id: str, kind: str | None = None) -> list[ProjectFileRecord]:
+        rows = await self.pool.fetch(
+            """
+            SELECT id, project_id, run_id, kind, name, content_type, size_bytes, sha256, created_at
+            FROM project_files
+            WHERE project_id = $1 AND ($2::text IS NULL OR kind = $2)
+            ORDER BY created_at DESC, id
+            """,
+            project_id,
+            kind,
+        )
+        return [self._file_row_to_record(row) for row in rows]
+
+    async def get_project_file(self, project_id: str, file_id: str) -> ProjectFileRecord | None:
+        row = await self.pool.fetchrow(
+            """
+            SELECT id, project_id, run_id, kind, name, content_type, size_bytes, sha256, created_at
+            FROM project_files WHERE project_id = $1 AND id = $2
+            """,
+            project_id,
+            file_id,
+        )
+        return self._file_row_to_record(row) if row else None
+
+    async def get_project_file_content(self, project_id: str, file_id: str) -> bytes | None:
+        return await self.pool.fetchval(
+            "SELECT content FROM project_files WHERE project_id = $1 AND id = $2",
+            project_id,
+            file_id,
+        )
+
+    async def delete_project_file(self, project_id: str, file_id: str) -> bool:
+        result = await self.pool.execute(
+            "DELETE FROM project_files WHERE project_id = $1 AND id = $2",
+            project_id,
+            file_id,
+        )
+        return result.endswith(" 1")
 
     async def find_run_by_idempotency_key(self, workflow_id: str, idempotency_key: str) -> RunRecord | None:
         row = await self.pool.fetchrow(
@@ -1353,3 +1601,38 @@ class DualWriteStore(BaseStore):
 
     async def find_run_by_idempotency_key(self, workflow_id: str, idempotency_key: str) -> RunRecord | None:
         return await self._reader().find_run_by_idempotency_key(workflow_id, idempotency_key)
+
+    async def add_knowledge_document(
+        self, record: KnowledgeDocumentRecord, content: str, chunks: list[str]
+    ) -> KnowledgeDocumentRecord:
+        await self.memory.add_knowledge_document(record, content, chunks)
+        return await self.sql.add_knowledge_document(record, content, chunks)
+
+    async def list_knowledge_documents(
+        self, project_id: str, collection: str | None = None
+    ) -> list[KnowledgeDocumentRecord]:
+        return await self._reader().list_knowledge_documents(project_id, collection)
+
+    async def delete_knowledge_document(self, project_id: str, doc_id: str) -> bool:
+        await self.memory.delete_knowledge_document(project_id, doc_id)
+        return await self.sql.delete_knowledge_document(project_id, doc_id)
+
+    async def list_knowledge_chunks(self, project_id: str, collection: str) -> list[dict]:
+        return await self._reader().list_knowledge_chunks(project_id, collection)
+
+    async def add_project_file(self, record: ProjectFileRecord, content: bytes) -> ProjectFileRecord:
+        await self.memory.add_project_file(record, content)
+        return await self.sql.add_project_file(record, content)
+
+    async def list_project_files(self, project_id: str, kind: str | None = None) -> list[ProjectFileRecord]:
+        return await self._reader().list_project_files(project_id, kind)
+
+    async def get_project_file(self, project_id: str, file_id: str) -> ProjectFileRecord | None:
+        return await self._reader().get_project_file(project_id, file_id)
+
+    async def get_project_file_content(self, project_id: str, file_id: str) -> bytes | None:
+        return await self._reader().get_project_file_content(project_id, file_id)
+
+    async def delete_project_file(self, project_id: str, file_id: str) -> bool:
+        await self.memory.delete_project_file(project_id, file_id)
+        return await self.sql.delete_project_file(project_id, file_id)

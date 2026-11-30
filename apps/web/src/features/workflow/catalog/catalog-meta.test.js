@@ -6,12 +6,13 @@ import {
   XFLOWS_ICONS,
   getComponentMeta,
   getRequiredProjectConfigs,
+  isParamVisible,
   isPlaceable,
 } from "./catalog-meta";
 
 describe("catalog registry", () => {
-  it("contains exactly the 42 known components", () => {
-    expect(XFLOWS_CATALOG).toHaveLength(42);
+  it("contains exactly the 51 known components", () => {
+    expect(XFLOWS_CATALOG).toHaveLength(51);
   });
 
   it("gives every component a valid status", () => {
@@ -45,6 +46,45 @@ describe("catalog registry", () => {
   });
 });
 
+describe("isParamVisible", () => {
+  const param = (name) => getComponentMeta("PowerPointTemplateInspect").params.find((item) => item.name === name);
+
+  it("shows a param with no condition", () => {
+    expect(isParamVisible({ name: "x", type: "text" })).toBe(true);
+  });
+
+  it("never shows a hidden param", () => {
+    expect(isParamVisible({ name: "x", type: "hidden" })).toBe(false);
+  });
+
+  it("offers a file picker only where the node reads that file", () => {
+    // The reported trap: a file chosen on Inspect while its source was upstream was ignored.
+    expect(isParamVisible(param("templateId"), { templateSource: "upstream" })).toBe(false);
+    expect(isParamVisible(param("templateBase64"), { templateSource: "upstream" })).toBe(false);
+    expect(isParamVisible(param("templateUrl"), { templateSource: "upstream" })).toBe(false);
+    expect(isParamVisible(param("templateId"), { templateSource: "project" })).toBe(true);
+    expect(isParamVisible(param("templateUrl"), { templateSource: "url" })).toBe(true);
+    expect(isParamVisible(param("templateBase64"), { templateSource: "base64" })).toBe(true);
+  });
+
+  it("gives every visibleWhen a real param and real values", () => {
+    for (const component of XFLOWS_CATALOG) {
+      const names = new Map((component.params || []).map((item) => [item.name, item]));
+      for (const item of component.params || []) {
+        for (const [name, allowed] of Object.entries(item.visibleWhen || {})) {
+          const target = names.get(name);
+          expect(target, `${component.id}.${item.name} depends on unknown ${name}`).toBeDefined();
+          if (target.options) {
+            for (const value of allowed) {
+              expect(target.options, `${component.id}.${name} has no option ${value}`).toContain(value);
+            }
+          }
+        }
+      }
+    }
+  });
+});
+
 describe("isPlaceable", () => {
   it("allows working and partial components", () => {
     expect(isPlaceable(getComponentMeta("Input"))).toBe(true);
@@ -61,6 +101,19 @@ describe("isPlaceable", () => {
   it("rejects planned components", () => {
     expect(isPlaceable(getComponentMeta("ReActAgent"))).toBe(false);
     expect(isPlaceable(getComponentMeta("CodeExec"))).toBe(false);
+  });
+
+  // TC-XP5-06 / XP-6: the persona nodes are placeable data-flow nodes.
+  it("allows the persona nodes: JSON Transform, Knowledge Base, full HTTP", () => {
+    for (const id of ["JsonTransform", "KnowledgeBase", "HttpRequest", "ApiCaller"]) {
+      expect(getComponentMeta(id).status, id).toBe("working");
+      expect(isPlaceable(getComponentMeta(id)), id).toBe(true);
+    }
+    expect(getComponentMeta("KnowledgeBase").kind).toBe("transform");
+    expect(getComponentMeta("VectorStore").status).toBe("partial");
+    const apiParams = getComponentMeta("ApiCaller").params.map((param) => param.name);
+    expect(apiParams).toEqual(["method", "url", "query", "headers", "body", "responseType"]);
+    expect(getComponentMeta("ApiCaller").params.find((param) => param.name === "responseType").options).toEqual(["text", "json", "full"]);
   });
 });
 

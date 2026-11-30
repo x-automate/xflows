@@ -7,7 +7,7 @@ from statistics import quantiles
 
 import requests
 
-API_BASE_URL = "http://localhost:8000"
+API_BASE_URL = "http://localhost:10101"
 WORKFLOW_ID = "wf_support_assistant"
 TESTCASE_FILE = Path(__file__).with_name("testcases.json")
 

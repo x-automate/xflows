@@ -1,0 +1,30 @@
+{
+  "$schema": "../../workflow.schema.json",
+  "id": "wf_web_research",
+  "name": "Answer a question from a web search (SearXNG)",
+  "description": "Searches through the project's SearXNG instance and has an LLM answer from the results, citing their URLs. An instance that is down fails the run with the reason; to answer without search instead, set the search node's onError to continue.",
+  "version": 1,
+  "status": "draft",
+  "nodes": [
+    { "id": "inp", "componentId": "Input", "x": 40, "y": 200, "params": {} },
+    { "id": "web", "componentId": "WebSearch", "x": 260, "y": 80, "params": {
+        "query": "{input}",
+        "topK": 5,
+        "output": "text"
+      }, "timeoutS": 30 },
+    { "id": "prm", "componentId": "PromptTemplate", "x": 500, "y": 200, "params": {
+        "system": "You answer from the search results given. Cite the URL of each result you use. If the results do not answer the question, say so instead of guessing.",
+        "template": "Question:\n{nodes.inp}\n\nSearch results:\n{nodes.web|default:No results.}"
+      } },
+    { "id": "llm", "componentId": "LLM", "x": 740, "y": 200, "params": { "temperature": 0.2, "max_tokens": 800 }, "timeoutS": 60 },
+    { "id": "out", "componentId": "Output", "x": 980, "y": 200, "params": {} }
+  ],
+  "edges": [
+    { "id": "e_inp_web", "source": "inp", "target": "web", "kind": "data" },
+    { "id": "e_inp_prm", "source": "inp", "target": "prm", "kind": "data" },
+    { "id": "e_web_prm", "source": "web", "target": "prm", "kind": "data" },
+    { "id": "e_prm_llm", "source": "prm", "target": "llm", "kind": "data" },
+    { "id": "e_llm_out", "source": "llm", "target": "out", "kind": "data" }
+  ],
+  "metadata": { "persona": "research", "kind": "main" }
+}

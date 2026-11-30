@@ -14,6 +14,7 @@ import {
   targetPortPos,
 } from "../catalog/port-model";
 import { linkFor } from "../catalog/connect-candidates";
+import { NOTE_COLORS, NOTE_DEFAULT, clampNoteSize } from "../notes";
 import ConnectMenu from "./ConnectMenu";
 
 /**
@@ -55,10 +56,17 @@ function Canvas({
   onOpenParams,
   onUpdateEdge,
   onDeleteEdge,
+  notes = [],
+  readOnly = false,
+  onNoteAdd,
+  onNoteChange,
+  onNoteDelete,
 }) {
   const wrapRef = useRef(null);
   const [view, setView] = useState({ x: 0, y: 0, k: 1 });
   const [drag, setDrag] = useState(null);
+  // The note being typed into, so one burst of typing is one undo step.
+  const typingNoteRef = useRef(null);
   const [pendingWire, setPendingWire] = useState(null);
   const [connectMenu, setConnectMenu] = useState(null);
 
@@ -70,6 +78,11 @@ function Canvas({
   const topLevelNodes = nodes.filter((node) => !node.parent);
 
   const onWheel = (event) => {
+    // Let a long note scroll its own text instead of panning the canvas.
+    const noteText = event.target?.closest?.(".wf-note-text");
+    if (noteText && !event.ctrlKey && !event.metaKey) {
+      if (noteText.scrollHeight > noteText.clientHeight) return;
+    }
     event.preventDefault();
     if (event.ctrlKey || event.metaKey) {
       const rect = wrapRef.current.getBoundingClientRect();
@@ -104,9 +117,16 @@ function Canvas({
 
   const onDrop = (event) => {
     event.preventDefault();
+    const rect = wrapRef.current.getBoundingClientRect();
+    if (event.dataTransfer.getData("note")) {
+      onNoteAdd?.({
+        x: (event.clientX - rect.left - view.x) / view.k - NOTE_DEFAULT.w / 2,
+        y: (event.clientY - rect.top - view.y) / view.k - NOTE_DEFAULT.h / 2,
+      });
+      return;
+    }
     const componentId = event.dataTransfer.getData("component-id");
     if (!componentId) return;
-    const rect = wrapRef.current.getBoundingClientRect();
     const x = (event.clientX - rect.left - view.x) / view.k - NODE_W / 2;
     const y = (event.clientY - rect.top - view.y) / view.k - NODE_H / 2;
     const el = document.elementFromPoint(event.clientX, event.clientY);
@@ -139,6 +159,16 @@ function Canvas({
       const x = (event.clientX - rect.left - view.x) / view.k - drag.ox;
       const y = (event.clientY - rect.top - view.y) / view.k - drag.oy;
       onNodeMove(drag.id, { x, y });
+    } else if (drag?.type === "note" || drag?.type === "note-resize") {
+      const cx = (event.clientX - rect.left - view.x) / view.k;
+      const cy = (event.clientY - rect.top - view.y) / view.k;
+      const patch =
+        drag.type === "note"
+          ? { x: Math.round(cx - drag.ox), y: Math.round(cy - drag.oy) }
+          : clampNoteSize(drag.w + (cx - drag.sx), drag.h + (cy - drag.sy));
+      // The first step of a drag records an undo point; the rest do not.
+      onNoteChange?.(drag.id, patch, { history: !drag.moved });
+      if (!drag.moved) setDrag({ ...drag, moved: true });
     } else if (pendingWire) {
       const x = (event.clientX - rect.left - view.x) / view.k;
       const y = (event.clientY - rect.top - view.y) / view.k;
@@ -266,6 +296,30 @@ function Canvas({
     setDrag({ type: "node", id: node.id, ox, oy });
   };
 
+  const toCanvas = (event) => {
+    const rect = wrapRef.current.getBoundingClientRect();
+    return {
+      x: (event.clientX - rect.left - view.x) / view.k,
+      y: (event.clientY - rect.top - view.y) / view.k,
+    };
+  };
+
+  const beginNoteDrag = (event, note) => {
+    event.stopPropagation();
+    onSelect(note.id);
+    if (readOnly) return;
+    const at = toCanvas(event);
+    setDrag({ type: "note", id: note.id, ox: at.x - note.x, oy: at.y - note.y });
+  };
+
+  const beginNoteResize = (event, note) => {
+    event.stopPropagation();
+    event.preventDefault();
+    onSelect(note.id);
+    const at = toCanvas(event);
+    setDrag({ type: "note-resize", id: note.id, sx: at.x, sy: at.y, w: note.w, h: note.h });
+  };
+
   const startWire = (event, node, port) => {
     event.stopPropagation();
     event.preventDefault();
@@ -311,6 +365,83 @@ function Canvas({
         className="wf-canvas-inner"
         style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}
       >
+        {/* Notes sit underneath the edges and nodes, so a note can be dragged
+            behind part of the flow to label it without hiding it. */}
+        {notes.map((note) => {
+          const isSelected = selected === note.id;
+          return (
+            <div
+              key={note.id}
+              data-note-id={note.id}
+              className={`wf-note wf-note-${note.color}${isSelected ? " selected" : ""}`}
+              style={{ left: note.x, top: note.y, width: note.w, height: note.h }}
+              onMouseDown={(event) => beginNoteDrag(event, note)}
+            >
+              <div className="wf-note-bar">
+                {isSelected && !readOnly && (
+                  <>
+                    <div className="wf-note-colors">
+                      {NOTE_COLORS.map((color) => (
+                        <button
+                          key={color}
+                          type="button"
+                          className={`wf-note-swatch wf-note-${color}${
+                            note.color === color ? " active" : ""
+                          }`}
+                          title={`Make this note ${color}`}
+                          aria-label={`${color} note`}
+                          aria-pressed={note.color === color}
+                          onMouseDown={(event) => event.stopPropagation()}
+                          onClick={() => onNoteChange?.(note.id, { color })}
+                        />
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      className="wf-note-delete"
+                      title="Delete note"
+                      aria-label="Delete note"
+                      onMouseDown={(event) => event.stopPropagation()}
+                      onClick={() => onNoteDelete?.(note.id)}
+                    >
+                      ×
+                    </button>
+                  </>
+                )}
+              </div>
+              <textarea
+                className="wf-note-text"
+                value={note.text}
+                placeholder={readOnly ? "" : "Write a note…"}
+                readOnly={readOnly}
+                aria-label="Note"
+                onMouseDown={(event) => {
+                  event.stopPropagation();
+                  onSelect(note.id);
+                }}
+                onChange={(event) => {
+                  onNoteChange?.(
+                    note.id,
+                    { text: event.target.value },
+                    { history: typingNoteRef.current !== note.id }
+                  );
+                  typingNoteRef.current = note.id;
+                }}
+                onBlur={() => {
+                  typingNoteRef.current = null;
+                }}
+              />
+              {!readOnly && (
+                <div
+                  className="wf-note-resize"
+                  title="Drag to resize"
+                  onMouseDown={(event) => beginNoteResize(event, note)}
+                />
+              )}
+            </div>
+          );
+        })}
+
         <svg className="wf-edges" width="6000" height="6000">
           <defs>
             <marker id="wf-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">

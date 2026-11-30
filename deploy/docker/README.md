@@ -2,7 +2,7 @@
 
 ## Profiles
 
-- `core`: web, api, worker, temporal, temporal-ui, postgres, redis, litellm
+- `core`: web, api, worker, temporal, temporal-ui, postgres, redis, litellm, searxng
 - `observability`: langfuse, clickhouse, prometheus, grafana
 
 ## Commands

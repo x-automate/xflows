@@ -14,7 +14,7 @@ This page maps every user-facing feature of XFlows and links to its deep-dive pa
 | | Steps pane: Properties / Steps / Test / Validation tabs | `components/StepsPane.jsx` | [Editor](workflow-editor.md#steps-pane) |
 | | Validation: acyclic, one Input/Output, port rules, provider containment, slot compatibility | `hooks/useWorkflowValidation.js` | [Editor](workflow-editor.md#validation) |
 | | Undo/redo + keyboard shortcuts + duplicate/delete + clear all + JSON export/import | `features/workflow/AppShell.jsx` | [Editor](workflow-editor.md#history-and-shortcuts), [import/export](workflow-editor.md#json-importexport) |
-| **Node catalog** | 42 components across 14 categories, driven by `node-registry.json` (params, defaults, config slots, project configs) | `packages/xflows-catalog/node-registry.json` | [Node catalog](node-catalog.md) |
+| **Node catalog** | 51 components across 17 categories, driven by `node-registry.json` (params, defaults, config slots, project configs) | `packages/xflows-catalog/node-registry.json` | [Node catalog](node-catalog.md) |
 | **Configs** | Dynamic credential/config form derived from nodes in the flow; saved as project `configs`; passed to runs as `metadata.runtimeConfig` | `src/pages/ProjectConfigs.jsx` | [Projects & configs](projects-configs-triggers.md#configs-tab) |
 | **Triggers** | Time-based trigger table (enabled, queue, time, timezone); syncs to `POST/PATCH /projects/:id/triggers` | `src/pages/ProjectTriggers.jsx` | [Triggers](projects-configs-triggers.md#trigger-tab) |
 | **Runs** | Editor Test tab: start run, live trace log, per-node durations, final output | `AppShell.jsx` (TestPanel) | [Runs](runs.md#test-runs-from-the-editor) |
@@ -25,7 +25,7 @@ This page maps every user-facing feature of XFlows and links to its deep-dive pa
 | **Backend** | Workflow CRUD + project-scoped run orchestration, idempotency, triggers, users | `apps/api/app/main.py` | [API reference](../reference/api-reference.md) |
 | | Durable execution with per-node retries/timeouts, local fallback execution | `apps/workers`, `apps/api` | [Node execution](../reference/node-execution.md) |
 | | Model routing via LiteLLM with fallback chain | `apps/workers/app/provider_router.py` | [Node execution](../reference/node-execution.md#model-routing-fallback-chain) |
-| | Prometheus metrics + alert rules | API `/metrics`, worker :9464 | [Observability](../observability.md) |
+| | Prometheus metrics + alert rules | API `/metrics`, worker :10102 | [Observability](../observability.md) |
 | | Langfuse tracing per run/node | `apps/workers/app/tracing.py` | [Observability](../observability.md#tracing-langfuse) |
 
 ## Routes

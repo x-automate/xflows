@@ -1,7 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { getRun, startProjectRun, updateProject as updateProjectApi } from "../lib/api/workflowApi";
-import { addProjectRun, getProjectRuns, updateProjectRun } from "../lib/projectStore";
+import RunOutputFile from "../features/workflow/components/RunOutputFile";
+import { validateWorkflow } from "../features/workflow/hooks/useWorkflowValidation";
+import {
+  addProjectRun,
+  getProject as getLocalProject,
+  getProjectRuns,
+  updateProjectRun,
+} from "../lib/projectStore";
 
 const DEFAULT_TICKET =
   "Customer ticket: I cannot access my account after resetting my password. Please help.";
@@ -13,6 +20,13 @@ function ProjectRun() {
   const [ticket, setTicket] = useState(project.lastRun?.input || DEFAULT_TICKET);
   const [runRecord, setRunRecord] = useState(null);
   const [error, setError] = useState("");
+  // XP-13: the outlet's project is the copy loaded when the project page
+  // opened; the local store has every Flow / Import / Export save since.
+  const latest = getLocalProject(projectId) || project;
+  const graph = latest.graph || { nodes: [], edges: [] };
+  const problems = graph.nodes?.length
+    ? validateWorkflow(graph.nodes, graph.edges || []).errors
+    : ["Add at least one node in Flow before starting a run."];
 
   useEffect(() => {
     if (!runId || runId === "new") {
@@ -41,21 +55,17 @@ function ProjectRun() {
   }, [projectId, runId]);
 
   const onRun = async () => {
-    const graph = project.graph;
-    if (!graph?.nodes?.length) {
-      setError("Add at least one node in Flow before starting a run.");
-      return;
-    }
+    if (problems.length) return;
     setError("");
     try {
-      const runtimeConfig = project.configs || {};
+      const runtimeConfig = latest.configs || {};
       const run = await startProjectRun(projectId, {
         input: ticket,
         workflow: {
-          name: `${project.name} Flow`,
-          description: `Project workflow for ${project.name}`,
+          name: `${latest.name} Flow`,
+          description: `Project workflow for ${latest.name}`,
           nodes: graph.nodes,
-          edges: graph.edges,
+          edges: graph.edges || [],
         },
         metadata: { runtimeConfig },
       });
@@ -80,25 +90,34 @@ function ProjectRun() {
     <section className="panel project-panel">
       <h2>Test & Execute</h2>
       <p className="muted">
-        Start the flow with a support ticket. This page tracks a single run while live view can
-        observe the same run in parallel.
+        Start the latest saved flow with a test input. This page tracks a single run while live
+        view can observe the same run in parallel.
       </p>
       <label className="stack-field">
-        Test ticket
+        Test input
         <textarea
           rows={8}
           value={ticket}
           onChange={(event) => setTicket(event.target.value)}
         />
       </label>
-      <button type="button" className="btn btn-primary" onClick={onRun}>
+      <button type="button" className="btn btn-primary" onClick={onRun} disabled={problems.length > 0}>
         Run flow
       </button>
+      {problems.length > 0 && (
+        <ul className="error-text" aria-label="Validation problems">
+          {problems.map((problem) => (
+            <li key={problem}>{problem}</li>
+          ))}
+        </ul>
+      )}
       {error && <p className="error-text">{error}</p>}
       {runRecord && (
         <div className="run-summary">
           <p className="mono">Run ID: {runRecord.id}</p>
           <p>Status: {runRecord.status}</p>
+          {runRecord.error && <p className="error-text">{runRecord.error}</p>}
+          <RunOutputFile output={runRecord.output} />
           <div className="inline-actions">
             <Link className="btn" to={`/project/${projectId}/view/${runRecord.id}`}>
               Open live view for this run

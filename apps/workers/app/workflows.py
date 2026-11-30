@@ -12,6 +12,7 @@ with workflow.unsafe.imports_passed_through():
     from temporalio.exceptions import ActivityError
 
     from xflows_engine import NodeGraphRunner, normalize_workflow_graph
+    from xflows_engine.errors import run_failure_message
 
     from .approval import DEFAULT_SIGNAL_TIMEOUT_S, ApprovalGate
     from .models import WorkflowDefinition
@@ -24,6 +25,24 @@ MAX_RUN_TIMEOUT_S = 86_400
 
 MAX_CLARIFY_ROUNDS = 5
 MAX_REPAIR_ROUNDS = 3
+
+
+class NodeActivityFailed(Exception):
+    """A node's activity failed; the message is the node's own error (XP-14).
+
+    Temporal wraps activity failures as ``ActivityError("Activity task failed")``
+    with the real failure as its cause. Re-raising with the cause's message is
+    what puts e.g. "HTTP 404 Not Found from GET …" on the error branch and in
+    ``run.error`` instead of the wrapper text.
+    """
+
+
+def activity_failure_message(error: BaseException) -> str:
+    current: BaseException = error
+    while isinstance(current, ActivityError) and current.cause is not None:
+        current = current.cause
+    message = getattr(current, "message", None) or str(current)
+    return message or type(current).__name__
 
 
 def node_retry_policy(node: dict[str, Any]):
@@ -434,12 +453,15 @@ class XFlowsWorkflow(ApprovalSignalsMixin):
                     return await self._run_approval_node(node, input_payload, run_id, trace_id)
                 if component_id == "SubWorkflow":
                     return await _run_subworkflow_node(node, input_payload, run_id, trace_id, runtime_config or {})
-                return await workflow.execute_activity(
-                    "xflows.execute_node",
-                    args=[node, input_payload, run_id, trace_id, runtime_config or {}],
-                    schedule_to_close_timeout=node_timeout(node),
-                    retry_policy=node_retry_policy(node),
-                )
+                try:
+                    return await workflow.execute_activity(
+                        "xflows.execute_node",
+                        args=[node, input_payload, run_id, trace_id, runtime_config or {}],
+                        schedule_to_close_timeout=node_timeout(node),
+                        retry_policy=node_retry_policy(node),
+                    )
+                except ActivityError as error:
+                    raise NodeActivityFailed(activity_failure_message(error)) from error
 
             outputs, order, statuses = await asyncio.wait_for(
                 runner.run(execute_node),
@@ -465,7 +487,7 @@ class XFlowsWorkflow(ApprovalSignalsMixin):
         except Exception as error:
             await workflow.execute_activity(
                 "xflows.complete_run",
-                args=[run_id, trace_id, "failed", {"error": str(error)}],
+                args=[run_id, trace_id, "failed", {"error": run_failure_message(error)}],
                 schedule_to_close_timeout=timedelta(seconds=30),
             )
             raise

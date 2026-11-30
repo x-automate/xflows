@@ -1,0 +1,144 @@
+{
+  "$schema": "../../workflow.schema.json",
+  "id": "wf_traffic_report_qa",
+  "name": "Traffic reporting & analysis (persona main workflow)",
+  "description": "Main workflow for the Traffic persona. The chat orchestrator sends the user's inquiry; the workflow retrieves passages from the project's 'traffic' knowledge collection, answers from them with citations, and returns the answer text.",
+  "version": 1,
+  "status": "draft",
+  "nodes": [
+    {
+      "id": "trg_chat",
+      "componentId": "Webhook",
+      "x": 60,
+      "y": 200,
+      "params": {
+        "path": "/personas/traffic/ask",
+        "method": "POST",
+        "secretHeader": "x-webhook-signature"
+      }
+    },
+    {
+      "id": "kb_traffic",
+      "componentId": "KnowledgeBase",
+      "x": 260,
+      "y": 90,
+      "params": {
+        "collection": "traffic",
+        "query": "{input.question|default:$input}",
+        "topK": 4,
+        "minScore": 0,
+        "onEmpty": "pass"
+      }
+    },
+    {
+      "id": "prm_answer",
+      "componentId": "PromptTemplate",
+      "x": 470,
+      "y": 200,
+      "params": {
+        "system": "You are the Traffic Reporting & Analysis assistant. Answer only from the knowledge base passages you are given, cite every figure as [n], and say plainly when the passages do not cover the question.",
+        "template": "Knowledge base passages:\n{nodes.kb_traffic|default:No passages matched this inquiry.}\n\nUser inquiry (plain text, or JSON with a question field):\n{nodes.trg_chat}\n\nWrite a concise analytical answer. Use a short table when comparing figures."
+      }
+    },
+    {
+      "id": "llm_answer",
+      "componentId": "LLM",
+      "x": 680,
+      "y": 180,
+      "params": {},
+      "timeoutS": 90
+    },
+    {
+      "id": "llm_answer_provider",
+      "componentId": "LiteLLM",
+      "parent": "llm_answer",
+      "params": {
+        "model": "",
+        "apiBase": "",
+        "temperature": 0.2,
+        "max_tokens": 800,
+        "outputSchema": "",
+        "strictSchema": true,
+        "maxRepairAttempts": 1
+      }
+    },
+    {
+      "id": "out_answer",
+      "componentId": "Output",
+      "x": 900,
+      "y": 200,
+      "params": {}
+    },
+    {
+      "id": "log_fail",
+      "componentId": "ErrorLog",
+      "x": 680,
+      "y": 360,
+      "params": {
+        "level": "error",
+        "message": "traffic-qa answer failed",
+        "fields": "{\"persona\":\"traffic\",\"workflow\":\"main\"}",
+        "includeInput": false,
+        "rethrow": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trg_kb",
+      "source": "trg_chat",
+      "target": "kb_traffic",
+      "kind": "data"
+    },
+    {
+      "id": "e_trg_prm",
+      "source": "trg_chat",
+      "target": "prm_answer",
+      "kind": "data"
+    },
+    {
+      "id": "e_kb_prm",
+      "source": "kb_traffic",
+      "target": "prm_answer",
+      "kind": "data"
+    },
+    {
+      "id": "e_prm_llm",
+      "source": "prm_answer",
+      "target": "llm_answer",
+      "kind": "data"
+    },
+    {
+      "id": "e_llm_out",
+      "source": "llm_answer",
+      "target": "out_answer",
+      "kind": "data"
+    },
+    {
+      "id": "e_kb_err",
+      "source": "kb_traffic",
+      "target": "log_fail",
+      "kind": "error"
+    },
+    {
+      "id": "e_llm_err",
+      "source": "llm_answer",
+      "target": "log_fail",
+      "kind": "error"
+    }
+  ],
+  "metadata": {
+    "persona": "traffic",
+    "role": "persona-main",
+    "knowledgeCollection": "traffic",
+    "inputContract": "text: the user inquiry, or JSON text {\"question\": ..., \"history\": [...]}",
+    "outputContract": "text: markdown answer with [n] citations",
+    "tags": [
+      "persona",
+      "traffic",
+      "knowledge-base"
+    ]
+  },
+  "createdAt": "2026-10-28T00:00:00Z",
+  "updatedAt": "2026-10-28T00:00:00Z"
+}

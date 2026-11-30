@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import unittest
+import unittest.mock
 
 import httpx
 
@@ -107,6 +108,14 @@ class RouterFallbackTests(unittest.IsolatedAsyncioTestCase):
             )
 
 
+    # TC-XP15-04: no model anywhere is a configuration error, said plainly and not retried.
+    async def test_no_model_configured_is_a_config_error(self) -> None:
+        router, captured = _capture_router()
+        with self.assertRaisesRegex(ValueError, "LLM has no model configured: set the provider node's model"):
+            await router.chat("hello", model_hint=None, runtime_config={})
+        self.assertEqual(captured, [])
+
+
 class GatewayRoutingTests(unittest.IsolatedAsyncioTestCase):
     async def test_gateway_route_uses_gateway_endpoint_and_stage(self) -> None:
         router, captured = _capture_router()
@@ -173,6 +182,35 @@ class GatewayRoutingTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(captured[0]["url"], "http://my-litellm:4000/v1/chat/completions")
         self.assertNotEqual(result["provider"], "xws-gateway")
+
+    async def test_skip_ssl_verify_builds_an_unverified_client(self) -> None:
+        router, captured = _capture_router()
+        seen: list[object] = []
+        real_client = httpx.AsyncClient
+
+        def recording_client(*args, **kwargs):
+            seen.append(kwargs.get("verify", True))
+            return real_client(*args, **kwargs)
+
+        with unittest.mock.patch("app.provider_router.httpx.AsyncClient", recording_client):
+            await router.chat("hello", model_hint="m", base_url="https://llm.internal", verify_ssl=False)
+            await router.chat("hello", model_hint="m", verify_ssl=False)
+        self.assertEqual(seen, [False, False])
+        self.assertEqual(captured[0]["url"], "https://llm.internal/v1/chat/completions")
+        self.assertEqual(len(captured), 2)
+
+    async def test_ssl_verified_by_default(self) -> None:
+        router, _ = _capture_router()
+        seen: list[object] = []
+        real_client = httpx.AsyncClient
+
+        def recording_client(*args, **kwargs):
+            seen.append(kwargs.get("verify", True))
+            return real_client(*args, **kwargs)
+
+        with unittest.mock.patch("app.provider_router.httpx.AsyncClient", recording_client):
+            await router.chat("hello", model_hint="m", base_url="https://llm.internal")
+        self.assertEqual(seen, [True])
 
     async def test_routing_error_names_the_url(self) -> None:
         router, _ = _capture_router([(404, {"error": "nope"})])

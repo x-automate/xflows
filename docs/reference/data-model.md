@@ -103,6 +103,37 @@ in [workflow-spec versioning](../../packages/workflow-spec/versioning.md) as the
 | expires_at | TIMESTAMPTZ | default TTL 24 h |
 | created_at | TIMESTAMPTZ | default NOW() |
 
+### `knowledge_documents`
+Knowledge base documents (XP-6; migration `0003_knowledge_documents`).
+
+| Column | Type | Notes |
+|---|---|---|
+| id | TEXT PK | `kd_<12 hex>` |
+| project_id | TEXT → projects(id) | ON DELETE CASCADE |
+| collection | TEXT | `^[A-Za-z0-9_.-]{1,64}$`; a `KnowledgeBase` node searches one collection |
+| name, content_type | TEXT | as uploaded (`application/pdf`, the OOXML types, or a text type) |
+| size_bytes, chunk_count | INTEGER | the uploaded file's size (a text document's UTF-8 size); passages produced at upload |
+| content | TEXT | the text (≤ 2 MB): the document itself, or the text extracted from a PDF/DOCX/PPTX. The original file is not kept |
+| chunks | JSONB | array of passage strings, ranked with BM25 at search time |
+| created_at | TIMESTAMPTZ | |
+
+### `project_files`
+Templates selected on nodes and documents runs produce (migration `0004_project_files`). Stored
+as `BYTEA`, up to 50 MB each; they stay until deleted.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | TEXT PK | `file_<16 hex>` |
+| `project_id` | TEXT FK → projects | `ON DELETE CASCADE` |
+| `run_id` | TEXT NULL | the run that produced it |
+| `kind` | TEXT | `template`, `output`, or as uploaded |
+| `name` | TEXT | path characters removed |
+| `content_type` | TEXT | |
+| `size_bytes` | BIGINT | |
+| `sha256` | TEXT | an inline template already stored is reused by this |
+| `content` | BYTEA | never returned by a list |
+| `created_at` | TIMESTAMPTZ | |
+
 ## Indexes
 
 - `idx_projects_updated_at` — dashboard ordering
@@ -111,6 +142,8 @@ in [workflow-spec versioning](../../packages/workflow-spec/versioning.md) as the
 - `idx_runs_started_created` — on `COALESCE(started_at, created_at) DESC`
 - `idx_run_events_run_id_id` — SSE/history scans
 - `idx_idempotency_expiry` — TTL cleanup
+- `idx_knowledge_documents_project_collection` — knowledge search per collection
+- `idx_project_files_project_kind` — a project's files by kind, newest first
 
 ## Store Implementations
 
@@ -149,7 +182,8 @@ idempotency key, every request creates a new run.
 ## Deletion Cascades
 
 - Delete run → its events and idempotency keys go too.
-- Delete project → triggers cascade; workflow/run `project_id` references are nulled.
+- Delete project → triggers, knowledge documents and project files cascade; workflow/run `project_id`
+  references are nulled.
 - There are no DELETE HTTP endpoints yet; cascades exist at the schema level.
 
 ## Entity → Pydantic Mapping

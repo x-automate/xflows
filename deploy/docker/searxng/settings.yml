@@ -1,0 +1,15 @@
+# SearXNG for XFlows Web Search nodes. Only what differs from SearXNG's defaults.
+use_default_settings: true
+
+search:
+  # XFlows reads results through the JSON API, which is off by default.
+  formats:
+    - html
+    - json
+
+server:
+  # The limiter is for public instances. This one is reached only from the
+  # compose network, and it would reject the worker's requests as bots.
+  limiter: false
+  # Set through SEARXNG_SECRET in the environment.
+  secret_key: "overridden-by-SEARXNG_SECRET"

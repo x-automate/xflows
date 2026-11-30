@@ -50,7 +50,7 @@ class LoadWorkflowActivityTests(unittest.IsolatedAsyncioTestCase):
         token_patcher = mock.patch.object(activities.settings, "internal_api_token", token)
         token_patcher.start()
         self.addCleanup(token_patcher.stop)
-        base_patcher = mock.patch.object(activities.settings, "api_base_url", "http://api:8000")
+        base_patcher = mock.patch.object(activities.settings, "api_base_url", "http://api:10101")
         base_patcher.start()
         self.addCleanup(base_patcher.stop)
 
@@ -62,7 +62,7 @@ class LoadWorkflowActivityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, DEFINITION)
         self.assertEqual(self.client_timeout, 10.0)
         self.assertEqual(len(self.requests), 1)
-        self.assertEqual(self.requests[0]["url"], "http://api:8000/internal/workflows/wf1")
+        self.assertEqual(self.requests[0]["url"], "http://api:10101/internal/workflows/wf1")
         self.assertEqual(
             self.requests[0]["headers"],
             {"Content-Type": "application/json", "x-internal-token": "tok"},

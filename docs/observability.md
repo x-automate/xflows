@@ -7,7 +7,7 @@ alert file `deploy/docker/prometheus-alerts.yml`.
 
 ## Metrics
 
-### API (`GET /metrics`, port 8000)
+### API (`GET /metrics`, port 10101)
 
 | Metric | Type | Labels | Meaning |
 |---|---|---|---|
@@ -15,7 +15,7 @@ alert file `deploy/docker/prometheus-alerts.yml`.
 | `xflows_runs_completed_total` | Counter | `status` | Terminal runs by status |
 | `xflows_run_create_latency_seconds` | Histogram | — | Run-create endpoint latency |
 
-### Worker (Prometheus HTTP server, port 9464)
+### Worker (Prometheus HTTP server, port 10102)
 
 | Metric | Type | Labels | Meaning |
 |---|---|---|---|
@@ -55,14 +55,14 @@ Implemented in `apps/workers/app/tracing.py`:
 - Tracer *nodes* (`LangfuseTracer`/`LangsmithTracer`) in a workflow don't create spans
   themselves; they attach config metadata to the run (see
   [node execution](reference/node-execution.md#built-in-executors)). Configure the actual
-  backend via worker env (self-hosted Langfuse at `localhost:3001` when the observability
+  backend via worker env (self-hosted Langfuse at `localhost:10109` when the observability
   profile runs, or Langfuse cloud).
 
 Where to look:
 
-- **Langfuse UI** (`http://localhost:3001`, project `xflows` seeded by compose): prompt/response,
+- **Langfuse UI** (`http://localhost:10109`, project `xflows` seeded by compose): prompt/response,
   metadata, and error levels per node.
-- **Temporal UI** (`http://localhost:8081`): workflow histories, retry counts, activity failures —
+- **Temporal UI** (`http://localhost:10106`): workflow histories, retry counts, activity failures —
   search by the Temporal id `{workflowId}:{runId}`.
 
 ## Run Events as Observability Data

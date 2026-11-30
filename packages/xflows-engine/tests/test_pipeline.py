@@ -136,6 +136,27 @@ class SchemaValidateExecutorTests(unittest.IsolatedAsyncioTestCase):
                 _context(),
             )
 
+    # TC-XP3-01: the properties panel stores the schema as JSON text.
+    async def test_schema_validate_accepts_schema_text(self) -> None:
+        node = _node("SchemaValidate", schema=json.dumps(_SCHEMA, indent=2))
+        payload = {"name": "widget", "version": "1.0.0"}
+        result = await SchemaValidateExecutor().execute(node, {"value": payload}, _context())
+        self.assertEqual(result.value, payload)
+        self.assertEqual(result.metadata["schemaValidate"]["schema"], "inline")
+        with self.assertRaisesRegex(ValueError, "required property missing"):
+            await SchemaValidateExecutor().execute(node, {"value": {"name": "w"}}, _context())
+
+    # TC-XP3-02
+    async def test_schema_validate_rejects_invalid_schema_text(self) -> None:
+        with self.assertRaisesRegex(ValueError, r"schema is not valid JSON \(line 1, column 2"):
+            await SchemaValidateExecutor().execute(
+                _node("SchemaValidate", schema="{type: object}"), {"value": {}}, _context()
+            )
+        with self.assertRaisesRegex(ValueError, "schema must be a JSON object, got array"):
+            await SchemaValidateExecutor().execute(
+                _node("SchemaValidate", schema="[1, 2]"), {"value": {}}, _context()
+            )
+
 
 _SPEC = {
     "openapi": "3.0.0",

@@ -1,0 +1,218 @@
+{
+  "$schema": "../../workflow.schema.json",
+  "id": "wf_kb_files_search",
+  "name": "Knowledge base: files search",
+  "description": "Searches the project's uploaded knowledge files and returns the best-matching passages as JSON (document, passage number, score, text). Input: plain-text query, or JSON {query, collection?, topK?}. No LLM. Any failure returns a status:error envelope.",
+  "version": 1,
+  "status": "draft",
+  "nodes": [
+    {
+      "id": "inp_query",
+      "componentId": "Input",
+      "x": 40,
+      "y": 220,
+      "params": {}
+    },
+    {
+      "id": "norm_query",
+      "componentId": "JsonTransform",
+      "x": 220,
+      "y": 220,
+      "params": {
+        "template": "{\n  \"query\": \"{input.query|default:$input}\",\n  \"collection\": \"{input.collection|default:$config.knowledgeCollection|default:default}\",\n  \"topK\": {input.topK|default:5}\n}",
+        "lookups": ""
+      },
+      "retry": {
+        "attempts": 1
+      }
+    },
+    {
+      "id": "chk_query",
+      "componentId": "SchemaValidate",
+      "x": 400,
+      "y": 220,
+      "params": {
+        "schema": "{\n  \"type\": \"object\",\n  \"required\": [\n    \"query\",\n    \"collection\",\n    \"topK\"\n  ],\n  \"properties\": {\n    \"query\": {\n      \"type\": \"string\",\n      \"minLength\": 1,\n      \"maxLength\": 2000\n    },\n    \"collection\": {\n      \"type\": \"string\",\n      \"minLength\": 1,\n      \"maxLength\": 64\n    },\n    \"topK\": {\n      \"type\": \"integer\",\n      \"minimum\": 1,\n      \"maximum\": 20\n    }\n  }\n}",
+        "outputSchema": ""
+      },
+      "retry": {
+        "attempts": 1
+      }
+    },
+    {
+      "id": "kb_search",
+      "componentId": "KnowledgeBase",
+      "x": 580,
+      "y": 220,
+      "params": {
+        "collection": "{input.collection}",
+        "query": "{input.query}",
+        "topK": "{input.topK}",
+        "minScore": "0",
+        "onEmpty": "pass",
+        "output": "json"
+      },
+      "retry": {
+        "attempts": 3,
+        "backoffMs": 500
+      },
+      "timeoutS": 20
+    },
+    {
+      "id": "map_results",
+      "componentId": "JsonTransform",
+      "x": 760,
+      "y": 220,
+      "params": {
+        "template": "{\n  \"status\": \"ok\",\n  \"query\": {nodes.kb_search.query},\n  \"collection\": {nodes.kb_search.collection},\n  \"count\": {nodes.kb_search.count},\n  \"results\": {nodes.kb_search.results},\n  \"error\": null,\n  \"searchedAt\": {now}\n}",
+        "lookups": ""
+      },
+      "retry": {
+        "attempts": 1
+      }
+    },
+    {
+      "id": "val_results",
+      "componentId": "SchemaValidate",
+      "x": 940,
+      "y": 220,
+      "params": {
+        "schema": "{\n  \"type\": \"object\",\n  \"required\": [\n    \"status\",\n    \"query\",\n    \"collection\",\n    \"count\",\n    \"results\",\n    \"error\",\n    \"searchedAt\"\n  ],\n  \"properties\": {\n    \"status\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"ok\"\n      ]\n    },\n    \"query\": {\n      \"type\": \"string\",\n      \"minLength\": 1\n    },\n    \"collection\": {\n      \"type\": \"string\",\n      \"minLength\": 1\n    },\n    \"count\": {\n      \"type\": \"integer\",\n      \"minimum\": 0,\n      \"maximum\": 20\n    },\n    \"results\": {\n      \"type\": \"array\",\n      \"maxItems\": 20,\n      \"items\": {\n        \"type\": \"object\",\n        \"required\": [\n          \"docId\",\n          \"docName\",\n          \"chunkIndex\",\n          \"passage\",\n          \"score\",\n          \"text\"\n        ],\n        \"properties\": {\n          \"docId\": {\n            \"type\": \"string\"\n          },\n          \"docName\": {\n            \"type\": \"string\"\n          },\n          \"chunkIndex\": {\n            \"type\": \"integer\",\n            \"minimum\": 0\n          },\n          \"passage\": {\n            \"type\": \"integer\",\n            \"minimum\": 1\n          },\n          \"score\": {\n            \"type\": \"number\"\n          },\n          \"text\": {\n            \"type\": \"string\"\n          }\n        }\n      }\n    },\n    \"error\": {\n      \"type\": \"null\"\n    },\n    \"searchedAt\": {\n      \"type\": \"string\",\n      \"minLength\": 20\n    }\n  }\n}",
+        "outputSchema": ""
+      },
+      "retry": {
+        "attempts": 1
+      }
+    },
+    {
+      "id": "out_results",
+      "componentId": "Output",
+      "x": 1120,
+      "y": 220,
+      "params": {}
+    },
+    {
+      "id": "log_fail",
+      "componentId": "ErrorLog",
+      "x": 760,
+      "y": 420,
+      "params": {
+        "level": "error",
+        "message": "knowledge search failed",
+        "fields": "{\"workflow\":\"kb_files_search\"}",
+        "includeInput": false,
+        "rethrow": false
+      },
+      "retry": {
+        "attempts": 1
+      }
+    },
+    {
+      "id": "map_err",
+      "componentId": "JsonTransform",
+      "x": 940,
+      "y": 420,
+      "params": {
+        "template": "{\"status\": \"error\", \"query\": null, \"collection\": null, \"count\": 0, \"results\": [], \"error\": {input}, \"searchedAt\": {now}}",
+        "lookups": ""
+      },
+      "retry": {
+        "attempts": 1
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_inp_norm",
+      "source": "inp_query",
+      "target": "norm_query",
+      "kind": "data"
+    },
+    {
+      "id": "e_norm_chk",
+      "source": "norm_query",
+      "target": "chk_query",
+      "kind": "data"
+    },
+    {
+      "id": "e_chk_kb",
+      "source": "chk_query",
+      "target": "kb_search",
+      "kind": "data"
+    },
+    {
+      "id": "e_kb_map",
+      "source": "kb_search",
+      "target": "map_results",
+      "kind": "data"
+    },
+    {
+      "id": "e_map_val",
+      "source": "map_results",
+      "target": "val_results",
+      "kind": "data"
+    },
+    {
+      "id": "e_val_out",
+      "source": "val_results",
+      "target": "out_results",
+      "kind": "data"
+    },
+    {
+      "id": "e_norm_err",
+      "source": "norm_query",
+      "target": "log_fail",
+      "kind": "error"
+    },
+    {
+      "id": "e_chk_err",
+      "source": "chk_query",
+      "target": "log_fail",
+      "kind": "error"
+    },
+    {
+      "id": "e_kb_err",
+      "source": "kb_search",
+      "target": "log_fail",
+      "kind": "error"
+    },
+    {
+      "id": "e_map_err",
+      "source": "map_results",
+      "target": "log_fail",
+      "kind": "error"
+    },
+    {
+      "id": "e_val_err",
+      "source": "val_results",
+      "target": "log_fail",
+      "kind": "error"
+    },
+    {
+      "id": "e_log_env",
+      "source": "log_fail",
+      "target": "map_err",
+      "kind": "data"
+    },
+    {
+      "id": "e_env_out",
+      "source": "map_err",
+      "target": "out_results",
+      "kind": "data"
+    }
+  ],
+  "metadata": {
+    "role": "knowledge-search",
+    "projectConfigs": {
+      "knowledgeCollection": "optional; collection searched when the request names none (else \"default\")"
+    },
+    "inputContract": "text: the query; or JSON text {\"query\": \"…\", \"collection\": \"traffic\", \"topK\": 5} (topK 1-20, default 5)",
+    "outputContract": "JSON {status, query, collection, count, results: [{docId, docName, chunkIndex, passage, score, text}], error, searchedAt}",
+    "tags": [
+      "knowledge-base",
+      "search"
+    ]
+  },
+  "createdAt": "2026-10-29T00:00:00Z",
+  "updatedAt": "2026-10-29T00:00:00Z"
+}

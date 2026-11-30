@@ -23,14 +23,14 @@ Then run the apps natively against those services.
 cd apps/api
 python -m venv .venv && .venv\Scripts\activate        # Windows; source .venv/bin/activate on Unix
 pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8000
+uvicorn app.main:app --host 0.0.0.0 --port 10101
 ```
 
 Settings are read from `.env` (see [configuration](../reference/configuration.md#api-appsapi)).
 For a fully standalone dev loop, set `PERSISTENCE_MODE=memory` — no Postgres/Redis needed, and
 Temporal absence just triggers the local fallback execution path (runs still work end-to-end).
 
-Interactive API docs: http://localhost:8000/docs (FastAPI auto-docs).
+Interactive API docs: http://localhost:10101/docs (FastAPI auto-docs).
 
 ## Workers
 
@@ -41,30 +41,36 @@ python -m app.worker
 ```
 
 Requires Temporal reachable at `TEMPORAL_HOST_PORT`; LiteLLM at `LITELLM_BASE_URL` for LLM nodes.
-Metrics bind to port 9464. Configure `LANGFUSE_*` to enable real tracing spans.
+Metrics bind to port 10102. Configure `LANGFUSE_*` to enable real tracing spans.
 
 ## Web
 
 ```bash
 cd apps/web
 npm install
-npm run dev        # Vite dev server on http://localhost:5173
-npm run build      # production bundle in dist/ (served on 4173 by the Docker image)
+npm run dev        # Vite dev server on http://localhost:10120
+npm run build      # production bundle in dist/ (served on 10100 by the Docker image)
 ```
 
-Set `VITE_API_BASE_URL` (default `http://localhost:8000`) via a `.env` file in `apps/web` or the
+Set `VITE_API_BASE_URL` (default `http://localhost:10101`) via a `.env` file in `apps/web` or the
 environment before building. The UI degrades gracefully without the API (localStorage mode) —
 see [projects feature](../features/projects-configs-triggers.md#persistence-behavior).
 
 ## Tests
 
-Node-engine test suites exist in both Python apps (unittest):
+The engine, the API and the worker each have a test suite:
 
 ```bash
-# apps/api
-python -m unittest discover -s tests
-# apps/workers
-python -m unittest discover -s tests
+pytest packages/xflows-engine/tests
+# in apps/api, then in apps/workers
+python -m pytest tests
+```
+
+The database tests run only against a real PostgreSQL; the vector tests also need pgvector:
+
+```bash
+docker run -d --name xflows-test-pg -p 127.0.0.1:10121:5432 -e POSTGRES_PASSWORD=test pgvector/pgvector:pg16
+XFLOW_TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:10121/postgres python -m pytest tests
 ```
 
 Coverage today (`tests/test_nodes_engine.py` in each app): registry dispatch (chat node with
@@ -81,7 +87,7 @@ python -m pip install -r tools/evals/requirements.txt   # requests
 python tools/evals/regression_eval.py
 ```
 
-- Targets `http://localhost:8000` (edit `API_BASE_URL` in the script) and workflow
+- Targets `http://localhost:10101` (edit `API_BASE_URL` in the script) and workflow
   `wf_support_assistant` — create it first by POSTing
   `packages/workflow-spec/examples/basic-workflow.json` content to `POST /workflows`.
 - Cases come from `tools/evals/testcases.json`:

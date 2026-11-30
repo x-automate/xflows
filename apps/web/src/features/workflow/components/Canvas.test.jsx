@@ -487,3 +487,74 @@ describe("pulling a wire out of an input bubble", () => {
     expect(names).not.toContain("Prompt");
   });
 });
+
+describe("sticky notes", () => {
+  const NOTE = { id: "note_a", x: 40, y: 50, w: 220, h: 140, text: "Why this step", color: "blue" };
+
+  /** React tracks a textarea's value itself, so set it the way a keystroke would. */
+  function typeInto(el, value) {
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLTextAreaElement.prototype,
+      "value"
+    ).set;
+    setter.call(el, value);
+    el.dispatchEvent(new window.Event("input", { bubbles: true }));
+  }
+
+  it("renders each note where it was placed, with its text", () => {
+    render({ nodes: [], notes: [], props: { notes: [NOTE] } });
+    const el = container.querySelector('[data-note-id="note_a"]');
+    expect(el).not.toBeNull();
+    expect(el.className).toContain("wf-note-blue");
+    expect(el.style.left).toBe("40px");
+    expect(el.style.width).toBe("220px");
+    expect(el.querySelector("textarea").value).toBe("Why this step");
+  });
+
+  it("is never drawn as a node, so it has no bubbles to wire", () => {
+    render({ nodes: [], props: { notes: [NOTE] } });
+    expect(container.querySelectorAll(".wf-node")).toHaveLength(0);
+    expect(container.querySelectorAll("[data-port]")).toHaveLength(0);
+  });
+
+  it("makes one undo step per burst of typing", () => {
+    const calls = [];
+    render({
+      nodes: [],
+      props: {
+        notes: [NOTE],
+        onNoteChange: (id, patch, options) => calls.push({ id, patch, options }),
+      },
+    });
+    const textarea = container.querySelector(".wf-note-text");
+    act(() => typeInto(textarea, "Why this step!"));
+    act(() => typeInto(textarea, "Why this step!!"));
+    expect(calls.map((call) => call.options.history)).toEqual([true, false]);
+    expect(calls[1]).toMatchObject({ id: "note_a", patch: { text: "Why this step!!" } });
+
+    act(() => textarea.dispatchEvent(new window.FocusEvent("focusout", { bubbles: true })));
+    act(() => typeInto(textarea, "Reworded"));
+    expect(calls[2].options.history).toBe(true);
+  });
+
+  it("shows colour and delete controls only on the selected note", () => {
+    const deleted = [];
+    render({ nodes: [], props: { notes: [NOTE], onNoteDelete: (id) => deleted.push(id) } });
+    expect(container.querySelector(".wf-note-delete")).toBeNull();
+
+    render({
+      nodes: [],
+      props: { notes: [NOTE], selected: "note_a", onNoteDelete: (id) => deleted.push(id) },
+    });
+    expect(container.querySelectorAll(".wf-note-swatch")).toHaveLength(5);
+    act(() => container.querySelector(".wf-note-delete").click());
+    expect(deleted).toEqual(["note_a"]);
+  });
+
+  it("is read-only in the live view", () => {
+    render({ nodes: [], props: { notes: [NOTE], selected: "note_a", readOnly: true } });
+    expect(container.querySelector(".wf-note-text").readOnly).toBe(true);
+    expect(container.querySelector(".wf-note-delete")).toBeNull();
+    expect(container.querySelector(".wf-note-resize")).toBeNull();
+  });
+});

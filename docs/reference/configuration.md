@@ -18,7 +18,8 @@ at build time. Defaults below match the code; deployment defaults are in
 | `LITELLM_BASE_URL` | `http://litellm:4000` | fallback LLM base URL |
 | `LITELLM_API_KEY` / `LITELLM_MASTER_KEY` | unset | auth for LiteLLM calls (fallback order: runtimeConfig key → `LITELLM_API_KEY` → `LITELLM_MASTER_KEY`) |
 | `LITELLM_MODEL_ALIAS` | `gpt-4o-mini` | server default model |
-| `CORS_ORIGINS` | `http://localhost:4173,http://127.0.0.1:4173` | comma-separated allowed origins |
+| `SEARXNG_BASE_URL` | unset | default SearXNG for Web Search nodes, added to each run's config; a project's `searxngBaseUrl` overrides it. Compose sets `http://searxng:8080` |
+| `CORS_ORIGINS` | `http://localhost:10100,http://127.0.0.1:10100` | comma-separated allowed origins |
 | `DATABASE_URL` | `postgresql://postgres:postgres@postgres:5432/xflows` | Postgres DSN |
 | `REDIS_URL` | `redis://redis:6379/0` | cache DSN (optional at runtime) |
 | `PERSISTENCE_MODE` | `postgres` | `memory` \| `postgres` \| `dual` |
@@ -42,26 +43,32 @@ at build time. Defaults below match the code; deployment defaults are in
 | `LANGFUSE_HOST` | unset | Langfuse tracing enabled only when host + both keys are set |
 | `LANGFUSE_PUBLIC_KEY` | unset | |
 | `LANGFUSE_SECRET_KEY` | unset | |
-| `API_BASE_URL` | `http://api:8000` | where node/run events are POSTed |
+| `API_BASE_URL` | `http://api:10101` | where node/run events are POSTed |
 | `INTERNAL_API_TOKEN` | unset | sent as `x-internal-token` on event POSTs |
 
-Worker processes also bind a Prometheus HTTP server on port **9464**.
+Worker processes also bind a Prometheus HTTP server on port **10102**.
 
 ## Web (`apps/web`)
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `VITE_API_BASE_URL` | `http://localhost:8000` | API base for REST + SSE; **build-time** (passed as a Docker build arg) |
+| `VITE_API_BASE_URL` | `http://localhost:10101` | API base for REST + SSE; **build-time** (passed as a Docker build arg) |
 
-Dev server: Vite on port 5173 (`npm run dev`); the production image serves `dist/` via `serve`
-on port 4173.
+Dev server: Vite on port 10120 (`npm run dev`); the production image serves `dist/` via `serve`
+on port 10100.
+
+## SearXNG (compose)
+
+`SEARXNG_SECRET` signs SearXNG's cookies and image proxy links. Its settings are in
+`deploy/docker/searxng/settings.yml`; see
+[choosing engines](../guides/documents-data-search.md#web-search-with-searxng).
 
 ## Temporal Server (compose)
 
 Set in `deploy/docker/docker-compose.yml`:
 
 - `DB=postgres12`, `DB_PORT=5432`, `POSTGRES_SEEDS=postgres`, `POSTGRES_USER`, `POSTGRES_PWD`
-- Image `temporalio/auto-setup:1.25.2`; UI `temporalio/ui:2.31.2` on port 8081.
+- Image `temporalio/auto-setup:1.25.2`; UI `temporalio/ui:2.31.2` on host port 10106.
 
 ## LiteLLM (`deploy/docker/litellm_config.yaml`)
 
@@ -77,24 +84,27 @@ Set in `deploy/docker/docker-compose.yml`:
 
 | Profile | Services |
 |---|---|
-| `core` | postgres, redis, temporal, temporal-ui, litellm, api, worker, web |
+| `core` | postgres, redis, temporal, temporal-ui, litellm, searxng, api, worker, web |
 | `observability` | clickhouse, langfuse, prometheus, grafana |
 
-Ports at a glance:
+Ports at a glance — every host-published port sits in the **10100–10200** range so the stack
+can run alongside other systems on the same host (container-internal ports of third-party
+services keep their image defaults; they are only reachable inside the compose network):
 
 | Port | Service |
 |---|---|
-| 4173 | web (5173 = Vite dev) |
-| 8000 | api |
-| 9464 | worker metrics |
-| 7233 | temporal frontend |
-| 8081 | temporal-ui |
-| 4000 | litellm |
-| 5432 | postgres |
-| 6379 | redis |
-| 9090 | prometheus |
-| 3000 | grafana |
-| 3001 | langfuse (→ container 3000) |
-| 8123 / 9000 | clickhouse HTTP / native |
+| 10100 | web (10120 = Vite dev) |
+| 10101 | api |
+| 10102 | worker metrics |
+| 10103 | postgres |
+| 10104 | redis |
+| 10105 | temporal frontend |
+| 10106 | temporal-ui |
+| 10107 | litellm |
+| 10108 | searxng (127.0.0.1 only) |
+| 10109 | langfuse (→ container 3000) |
+| 10110 | prometheus |
+| 10111 | grafana |
+| 10112 / 10113 | clickhouse HTTP / native |
 
 Full service table: [deployment](../deployment/docker-compose.md).

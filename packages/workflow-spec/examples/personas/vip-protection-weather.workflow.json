@@ -1,0 +1,252 @@
+{
+  "$schema": "../../workflow.schema.json",
+  "id": "wf_vip_protection_weather",
+  "name": "VIP Protection gauge: weather forecast",
+  "description": "Port of sharedchat's built-in weather_forecast widget source. Input: the card arguments {location, day}. Resolves a UAE preset, fetches the Open-Meteo forecast (at most 7 days ahead), maps it to the card's `run` object and validates it. Any failure returns a status:error envelope instead. No API key, no LLM.",
+  "version": 1,
+  "status": "draft",
+  "nodes": [
+    {
+      "id": "inp_args",
+      "componentId": "Input",
+      "x": 40,
+      "y": 220,
+      "params": {}
+    },
+    {
+      "id": "norm_args",
+      "componentId": "JsonTransform",
+      "x": 220,
+      "y": 220,
+      "params": {
+        "template": "{\n  \"location\": \"{input.location|default:Dubai|lower}\",\n  \"day\": {input.day|default:0},\n  \"place\": {input.location|default:Dubai|lower|lookup:uae_presets}\n}",
+        "lookups": "{\"uae_presets\": {\"dubai\": {\"name\": \"Dubai\", \"latitude\": 25.2048, \"longitude\": 55.2708}, \"abu dhabi\": {\"name\": \"Abu Dhabi\", \"latitude\": 24.4539, \"longitude\": 54.3773}, \"sharjah\": {\"name\": \"Sharjah\", \"latitude\": 25.3463, \"longitude\": 55.4209}, \"ajman\": {\"name\": \"Ajman\", \"latitude\": 25.4052, \"longitude\": 55.5136}, \"umm al quwain\": {\"name\": \"Umm Al Quwain\", \"latitude\": 25.5647, \"longitude\": 55.5552}, \"ras al khaimah\": {\"name\": \"Ras Al Khaimah\", \"latitude\": 25.8007, \"longitude\": 55.9762}, \"fujairah\": {\"name\": \"Fujairah\", \"latitude\": 25.1288, \"longitude\": 56.3265}, \"al ain\": {\"name\": \"Al Ain\", \"latitude\": 24.2075, \"longitude\": 55.7447}}}"
+      },
+      "retry": {
+        "attempts": 1
+      }
+    },
+    {
+      "id": "chk_args",
+      "componentId": "SchemaValidate",
+      "x": 400,
+      "y": 220,
+      "params": {
+        "schema": "{\n  \"type\": \"object\",\n  \"required\": [\n    \"location\",\n    \"day\",\n    \"place\"\n  ],\n  \"properties\": {\n    \"location\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"dubai\",\n        \"abu dhabi\",\n        \"sharjah\",\n        \"ajman\",\n        \"umm al quwain\",\n        \"ras al khaimah\",\n        \"fujairah\",\n        \"al ain\"\n      ]\n    },\n    \"day\": {\n      \"type\": \"integer\",\n      \"minimum\": 0,\n      \"maximum\": 6\n    },\n    \"place\": {\n      \"type\": \"object\",\n      \"required\": [\n        \"name\",\n        \"latitude\",\n        \"longitude\"\n      ]\n    }\n  }\n}",
+        "outputSchema": ""
+      },
+      "retry": {
+        "attempts": 1
+      }
+    },
+    {
+      "id": "api_forecast",
+      "componentId": "ApiCaller",
+      "x": 580,
+      "y": 220,
+      "params": {
+        "method": "GET",
+        "url": "{config.weatherApiBaseUrl|default:https://api.open-meteo.com/v1}/forecast",
+        "query": "{\n  \"latitude\": \"{input.place.latitude}\",\n  \"longitude\": \"{input.place.longitude}\",\n  \"current\": \"temperature_2m,weather_code\",\n  \"daily\": \"temperature_2m_max,temperature_2m_min,weather_code,wind_speed_10m_max\",\n  \"timezone\": \"Asia/Dubai\",\n  \"forecast_days\": \"{input.day|add:1}\"\n}",
+        "headers": "",
+        "body": "",
+        "responseType": "json"
+      },
+      "retry": {
+        "attempts": 3,
+        "backoffMs": 500
+      },
+      "timeoutS": 15
+    },
+    {
+      "id": "map_run",
+      "componentId": "JsonTransform",
+      "x": 760,
+      "y": 220,
+      "params": {
+        "template": "{\n  \"status\": \"ok\",\n  \"payload\": {\n    \"max\": 50,\n    \"kind\": \"metric\",\n    \"unit\": \"°C\",\n    \"delta\": {\"value\": \"now {nodes.api_forecast.current.temperature_2m|round}°C\", \"direction\": \"neutral\"},\n    \"label\": \"{nodes.chk_args.place.name} · forecast high\",\n    \"value\": {nodes.api_forecast.daily.temperature_2m_max.-1},\n    \"caption\": \"{nodes.api_forecast.daily.weather_code.-1|lookup:wmo|default:Unknown conditions} · low {nodes.api_forecast.daily.temperature_2m_min.-1|round}°C · wind to {nodes.api_forecast.daily.wind_speed_10m_max.-1|round} km/h · Open-Meteo forecast for {nodes.api_forecast.daily.time.-1}\"\n  },\n  \"error\": null,\n  \"fetchedAt\": {now|tz:$nodes.api_forecast.utc_offset_seconds},\n  \"stale\": false\n}",
+        "lookups": "{\"wmo\": {\"0\": \"Clear sky\", \"1\": \"Mainly clear\", \"2\": \"Partly cloudy\", \"3\": \"Overcast\", \"45\": \"Fog\", \"48\": \"Freezing fog\", \"51\": \"Light drizzle\", \"53\": \"Drizzle\", \"55\": \"Dense drizzle\", \"56\": \"Freezing drizzle\", \"57\": \"Freezing drizzle\", \"61\": \"Light rain\", \"63\": \"Rain\", \"65\": \"Heavy rain\", \"66\": \"Freezing rain\", \"67\": \"Freezing rain\", \"71\": \"Light snow\", \"73\": \"Snow\", \"75\": \"Heavy snow\", \"77\": \"Snow grains\", \"80\": \"Rain showers\", \"81\": \"Rain showers\", \"82\": \"Violent rain showers\", \"85\": \"Snow showers\", \"86\": \"Snow showers\", \"95\": \"Thunderstorm\", \"96\": \"Thunderstorm with hail\", \"99\": \"Thunderstorm with hail\"}}"
+      },
+      "retry": {
+        "attempts": 1
+      }
+    },
+    {
+      "id": "val_run",
+      "componentId": "SchemaValidate",
+      "x": 940,
+      "y": 220,
+      "params": {
+        "schema": "{\n  \"type\": \"object\",\n  \"required\": [\n    \"status\",\n    \"payload\",\n    \"error\",\n    \"fetchedAt\",\n    \"stale\"\n  ],\n  \"properties\": {\n    \"status\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"ok\"\n      ]\n    },\n    \"payload\": {\n      \"type\": \"object\",\n      \"required\": [\n        \"max\",\n        \"kind\",\n        \"unit\",\n        \"delta\",\n        \"label\",\n        \"value\",\n        \"caption\"\n      ],\n      \"properties\": {\n        \"max\": {\n          \"type\": \"number\"\n        },\n        \"kind\": {\n          \"type\": \"string\",\n          \"enum\": [\n            \"metric\"\n          ]\n        },\n        \"unit\": {\n          \"type\": \"string\"\n        },\n        \"delta\": {\n          \"type\": \"object\",\n          \"required\": [\n            \"value\",\n            \"direction\"\n          ],\n          \"properties\": {\n            \"value\": {\n              \"type\": \"string\",\n              \"minLength\": 6\n            },\n            \"direction\": {\n              \"type\": \"string\",\n              \"enum\": [\n                \"up\",\n                \"down\",\n                \"neutral\"\n              ]\n            }\n          }\n        },\n        \"label\": {\n          \"type\": \"string\",\n          \"minLength\": 1\n        },\n        \"value\": {\n          \"type\": \"number\"\n        },\n        \"caption\": {\n          \"type\": \"string\",\n          \"minLength\": 1\n        }\n      }\n    },\n    \"error\": {\n      \"type\": \"null\"\n    },\n    \"fetchedAt\": {\n      \"type\": \"string\",\n      \"minLength\": 20\n    },\n    \"stale\": {\n      \"type\": \"boolean\"\n    }\n  }\n}",
+        "outputSchema": ""
+      },
+      "retry": {
+        "attempts": 1
+      }
+    },
+    {
+      "id": "out_run",
+      "componentId": "Output",
+      "x": 1120,
+      "y": 220,
+      "params": {}
+    },
+    {
+      "id": "log_fail",
+      "componentId": "ErrorLog",
+      "x": 760,
+      "y": 420,
+      "params": {
+        "level": "error",
+        "message": "weather forecast failed",
+        "fields": "{\"persona\":\"vip_protection\",\"card\":\"pwg_vip_protection_weather\"}",
+        "includeInput": false,
+        "rethrow": false
+      }
+    },
+    {
+      "id": "map_err",
+      "componentId": "JsonTransform",
+      "x": 940,
+      "y": 420,
+      "params": {
+        "template": "{\"status\": \"error\", \"payload\": null, \"error\": {input}, \"fetchedAt\": {now|tz:+04:00}, \"stale\": true}",
+        "lookups": ""
+      },
+      "retry": {
+        "attempts": 1
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_inp_norm",
+      "source": "inp_args",
+      "target": "norm_args",
+      "kind": "data"
+    },
+    {
+      "id": "e_norm_chk",
+      "source": "norm_args",
+      "target": "chk_args",
+      "kind": "data"
+    },
+    {
+      "id": "e_chk_api",
+      "source": "chk_args",
+      "target": "api_forecast",
+      "kind": "data"
+    },
+    {
+      "id": "e_api_map",
+      "source": "api_forecast",
+      "target": "map_run",
+      "kind": "data"
+    },
+    {
+      "id": "e_chk_map",
+      "source": "chk_args",
+      "target": "map_run",
+      "kind": "data"
+    },
+    {
+      "id": "e_map_val",
+      "source": "map_run",
+      "target": "val_run",
+      "kind": "data"
+    },
+    {
+      "id": "e_val_out",
+      "source": "val_run",
+      "target": "out_run",
+      "kind": "data"
+    },
+    {
+      "id": "e_norm_err",
+      "source": "norm_args",
+      "target": "log_fail",
+      "kind": "error"
+    },
+    {
+      "id": "e_chk_err",
+      "source": "chk_args",
+      "target": "log_fail",
+      "kind": "error"
+    },
+    {
+      "id": "e_api_err",
+      "source": "api_forecast",
+      "target": "log_fail",
+      "kind": "error"
+    },
+    {
+      "id": "e_map_err",
+      "source": "map_run",
+      "target": "log_fail",
+      "kind": "error"
+    },
+    {
+      "id": "e_val_err",
+      "source": "val_run",
+      "target": "log_fail",
+      "kind": "error"
+    },
+    {
+      "id": "e_log_env",
+      "source": "log_fail",
+      "target": "map_err",
+      "kind": "data"
+    },
+    {
+      "id": "e_env_out",
+      "source": "map_err",
+      "target": "out_run",
+      "kind": "data"
+    }
+  ],
+  "metadata": {
+    "persona": "vip_protection",
+    "role": "persona-gauge",
+    "replaces": "sharedchat_api widget source `weather_forecast` (services/weather_api.py)",
+    "card": {
+      "id": "pwg_vip_protection_weather",
+      "title": "Weather forecast",
+      "subtitle": "Dubai · Open-Meteo",
+      "kind": "metric",
+      "source": "builtin",
+      "toolName": "weather_forecast",
+      "arguments": {
+        "day": 0,
+        "location": "Dubai"
+      },
+      "mapping": {},
+      "refreshSeconds": 1800,
+      "sortOrder": 2,
+      "enabled": true
+    },
+    "locations": [
+      "Dubai",
+      "Abu Dhabi",
+      "Sharjah",
+      "Ajman",
+      "Umm Al Quwain",
+      "Ras Al Khaimah",
+      "Fujairah",
+      "Al Ain"
+    ],
+    "projectConfigs": {
+      "weatherApiBaseUrl": "optional; default https://api.open-meteo.com/v1"
+    },
+    "inputContract": "JSON text of the card arguments, e.g. {\"location\": \"Dubai\", \"day\": 0}; day 0-6",
+    "outputContract": "JSON: the card's `run` object {status, payload, error, fetchedAt, stale}",
+    "note": "Open-Meteo values are model forecasts, not observations.",
+    "tags": [
+      "persona",
+      "vip-protection",
+      "gauge",
+      "weather"
+    ]
+  },
+  "createdAt": "2026-10-28T00:00:00Z",
+  "updatedAt": "2026-10-28T00:00:00Z"
+}

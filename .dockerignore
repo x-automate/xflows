@@ -1,0 +1,14 @@
+# Build context for every image is the repo root (deploy/docker/docker-compose.yml),
+# so keep local installs, caches and secrets out of it. The Dockerfiles COPY
+# only what they need; nothing here is used by a build.
+.git
+**/node_modules
+**/dist
+**/__pycache__
+**/.pytest_cache
+.ruff_cache
+**/.venv
+**/venv
+**/.env
+**/.env.*
+!**/.env.example

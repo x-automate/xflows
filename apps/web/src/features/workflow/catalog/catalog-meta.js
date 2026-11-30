@@ -7,6 +7,8 @@ export const XFLOWS_ICONS = {
   openai: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2a4 4 0 0 0-3.46 6 4 4 0 0 0 0 8 4 4 0 0 0 6.92 0 4 4 0 0 0 0-8A4 4 0 0 0 12 2z"/><path d="M12 8v8M8 10l8 4M16 10l-8 4" stroke-width="1.2"/></svg>',
   anthropic: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l-4 16h3l1-4h6l1 4h3L13 4H7zm0 8l2-6 2 6H7zm10-8l4 16h-3l-4-16h3z"/></svg>',
   http: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 3 2.5 15 0 18M12 3c-2.5 3-2.5 15 0 18"/></svg>',
+  sheet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9h18M3 14h18M9 4v16M15 4v16"/></svg>',
+  map: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>',
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>',
   code: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M14 6l-4 12"/></svg>',
   vector: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>',
@@ -57,6 +59,18 @@ export const CONFIG_SOURCE_CATEGORIES = new Set(
 
 export function canSourceConfigEdge(meta) {
   return Boolean(meta) && CONFIG_SOURCE_CATEGORIES.has(meta.category);
+}
+
+/**
+ * Whether a param applies given the node's other values. A catalog param's
+ * `visibleWhen` maps another param to the values it shows for, so a node does
+ * not offer a file picker (or anything else) it would ignore.
+ */
+export function isParamVisible(param, values = {}) {
+  if (param.type === "hidden") return false;
+  return Object.entries(param.visibleWhen || {}).every(([name, allowed]) =>
+    allowed.includes(String(values[name] ?? ""))
+  );
 }
 
 export function getRequiredProjectConfigs(nodes = []) {

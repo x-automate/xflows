@@ -138,6 +138,20 @@ def _require_schema(node: dict[str, Any], context: NodeExecutionContext) -> tupl
     ``outputSchema`` (looked up in runtime_config["schemas"]). Fail loud."""
     params = node.get("params", {}) or {}
     schema = params.get("schema")
+    if isinstance(schema, str) and schema.strip():
+        # XP-3: the editor's textarea stores the schema as JSON text.
+        try:
+            schema = json.loads(schema)
+        except json.JSONDecodeError as error:
+            raise ValueError(
+                f"SchemaValidate node {node.get('id', '')!r}: schema is not valid JSON "
+                f"(line {error.lineno}, column {error.colno}: {error.msg})"
+            ) from error
+        if not isinstance(schema, dict):
+            raise ValueError(
+                f"SchemaValidate node {node.get('id', '')!r}: schema must be a JSON object, "
+                f"got {_json_type(schema)}"
+            )
     if isinstance(schema, dict):
         return schema, "inline"
     name = params.get("outputSchema")

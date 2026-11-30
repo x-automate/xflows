@@ -177,6 +177,7 @@ class LiteLLMRouter:
         tools: list[dict[str, Any]] | None = None,
         base_url: str | None = None,
         api_key: str | None = None,
+        verify_ssl: bool = True,
     ) -> dict[str, Any]:
         runtime_config = runtime_config or {}
         # An explicit base_url comes from a LiteLLM provider node's apiBase: that
@@ -208,6 +209,12 @@ class LiteLLMRouter:
         candidate_models = _candidate_models(model_hint, runtime_config)
         if is_gateway:
             candidate_models = [_strip_xws_prefix(model) for model in candidate_models]
+        if not candidate_models:
+            # XP-15: a ValueError is not retried — nothing changes until a model is set.
+            raise ValueError(
+                "LLM has no model configured: set the provider node's model or the project's "
+                "litellmModel (Configs tab)"
+            )
         last_error = "No providers available"
 
         for model in candidate_models:
@@ -224,7 +231,7 @@ class LiteLLMRouter:
             if is_gateway and gateway_stage:
                 payload["stage"] = str(gateway_stage)
             try:
-                response = await self._post(base_url, endpoint, payload, auth_key)
+                response = await self._post(base_url, endpoint, payload, auth_key, verify_ssl)
                 if response.status_code >= 400:
                     body = response.text.strip()
                     last_error = (
@@ -238,6 +245,7 @@ class LiteLLMRouter:
                     "provider": self._provider_for(str(model), is_gateway),
                     "content": data["choices"][0]["message"]["content"],
                     "usage": _normalize_usage(data.get("usage", {}), str(model)),
+                    "finishReason": data["choices"][0].get("finish_reason"),
                 }
             except Exception as exc:
                 last_error = f"{exc} (model={model}, url={base_url}{endpoint})"
@@ -245,13 +253,27 @@ class LiteLLMRouter:
 
         raise RuntimeError(f"LLM routing failed: {last_error}")
 
-    async def _post(self, base_url: str, endpoint: str, payload: dict[str, Any], auth_key: str | None):
+    async def _post(
+        self,
+        base_url: str,
+        endpoint: str,
+        payload: dict[str, Any],
+        auth_key: str | None,
+        verify_ssl: bool = True,
+    ):
         headers: dict[str, str] = {}
         if auth_key:
             headers["Authorization"] = f"Bearer {auth_key}"
-        if not base_url or base_url == normalize_base_url(settings.litellm_base_url):
+        if verify_ssl and (not base_url or base_url == normalize_base_url(settings.litellm_base_url)):
             return await self._client.post(endpoint, json=payload, headers=headers)
-        async with httpx.AsyncClient(base_url=base_url, timeout=60.0, transport=self._transport) as client:
+        # verify_ssl=False comes from a LiteLLM node's skipSslVerify: an internal
+        # endpoint whose certificate chains to a CA the worker does not trust.
+        async with httpx.AsyncClient(
+            base_url=base_url or normalize_base_url(settings.litellm_base_url),
+            timeout=60.0,
+            transport=self._transport,
+            verify=verify_ssl,
+        ) as client:
             return await client.post(endpoint, json=payload, headers=headers)
 
     def _provider_for(self, model: str, is_gateway: bool) -> str:

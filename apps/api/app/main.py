@@ -1,29 +1,53 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import hmac
+import json
 import logging
+import re
 from secrets import token_hex
 from typing import Any, AsyncGenerator
+from urllib.parse import quote
 from uuid import uuid4
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
+from pydantic import ValidationError
 from sse_starlette.sse import EventSourceResponse
 
 from xflows_engine import NodeGraphRunner, create_default_registry, normalize_workflow_graph
-from xflows_engine.context import SECRET_KEY_PATTERN, NodeExecutionContext, scoped_runtime_config
+from xflows_engine.context import (
+    SECRET_KEY_PATTERN,
+    LoadFileCallable,
+    NodeExecutionContext,
+    SaveFileCallable,
+    scoped_runtime_config,
+)
+from xflows_engine.errors import is_retryable, run_failure_message
+from xflows_engine.knowledge import chunk_text, rank_chunks
+from xflows_engine.presentations import MIME_PPTX, PresentationService
 
 from .auth import Caller, caller_dependency, require_project_access, require_role
 from .config import settings
+from .datasources import run_database_request, run_vector_search
+from .document_text import DocumentTextError, extract_binary_text, is_binary_document, unsupported_message
 from .models import (
+    KNOWLEDGE_COLLECTION_PATTERN,
     ApprovalDecisionRequest,
     InternalRunEventRequest,
+    KnowledgeDocumentCreateRequest,
+    KnowledgeDocumentRecord,
+    KnowledgeSearchRequest,
+    KnowledgeSearchResult,
     ProjectCreateRequest,
+    ProjectFileRecord,
+    ProjectPublishResponse,
     ProjectRecord,
     ProjectRunRequest,
     ProjectSecretPutRequest,
@@ -124,6 +148,12 @@ def require_internal_token(x_internal_token: str | None) -> None:
     if configured and x_internal_token not in configured:
         raise HTTPException(status_code=401, detail="Invalid internal token")
 
+
+MAX_RUN_WAIT_S = 120
+RUN_WAIT_POLL_S = 0.2
+RUN_SETTLED_STATUSES = frozenset(
+    {"succeeded", "failed", "cancelled", "rejected", "escalated", "awaiting_review"}
+)
 
 PRICE_PER_1M_TOKENS: dict[str, tuple[float, float]] = {
     "gpt-4o-mini": (0.15, 0.60),
@@ -238,6 +268,7 @@ async def run_litellm_chat(
                     "provider": "litellm",
                     "model": candidate_model,
                     "usage": _normalize_usage(data.get("usage", {}), candidate_model),
+                    "finishReason": data["choices"][0].get("finish_reason"),
                 }
             body = response.text.strip()
             last_error = (
@@ -261,6 +292,8 @@ async def _resolve_runtime_config(
     inline, a ``<key>Ref`` is added so the worker resolves it at execution time.
     """
     config: dict[str, Any] = {}
+    if settings.searxng_base_url:
+        config["searxngBaseUrl"] = settings.searxng_base_url
     if project_id:
         project = await store.get_project(project_id)
         if project and isinstance(project.configs, dict):
@@ -314,6 +347,8 @@ async def execute_local_run(
             )
         runtime_config = await _resolve_local_secret_refs(runtime_config, run.projectId)
 
+        presentations = _presentation_service(run.projectId, run.id)
+
         async def llm_chat(prompt: str, system_prompt: str | None, model_hint: str | None, temperature: float, **options: Any) -> dict[str, Any]:
             return await run_litellm_chat(
                 prompt,
@@ -336,6 +371,13 @@ async def execute_local_run(
                 llm_chat=llm_chat,
                 http_request=_http_request,
                 runtime_config=node_config,
+                knowledge_search=_knowledge_search_for(run.projectId),
+                database_query=lambda request: run_database_request(request, runtime_config),
+                vector_search=lambda request: run_vector_search(request, runtime_config),
+                generate_presentation=presentations.generate,
+                inspect_presentation=presentations.inspect,
+                load_file=_project_file_loader(run.projectId),
+                save_file=_run_output_saver(run.projectId, run.id),
             )
 
         async def execute(node: dict[str, Any], input_payload: dict[str, Any]) -> dict[str, Any]:
@@ -376,6 +418,10 @@ async def execute_local_run(
                     return result
                 except Exception as exc:
                     last_error = exc
+                    # XP-15: a missing param, schema violation or 404 fails the
+                    # same way every time; only transient failures are retried.
+                    if not is_retryable(exc):
+                        break
                     if attempt < attempts and backoff_ms > 0:
                         await asyncio.sleep(backoff_ms / 1000.0)
             raise last_error if last_error else RuntimeError(f"Node {node_id} failed")
@@ -393,7 +439,8 @@ async def execute_local_run(
 
         final_node_id = runner.resolve_output_node_id(order)
         run.status = "succeeded"
-        run.output = str(outputs.get(final_node_id, {}).get("value", ""))
+        run.output, output_format = serialize_run_output(outputs.get(final_node_id, {}).get("value", ""))
+        run.metadata = {**(run.metadata or {}), "outputFormat": output_format}
         run.finishedAt = utc_now()
         usage_totals = _aggregate_usage(outputs)
         if usage_totals.get("nodes"):
@@ -425,7 +472,7 @@ async def execute_local_run(
         )
     except Exception as exc:
         run.status = "failed"
-        run.error = str(exc)
+        run.error = run_failure_message(exc)
         run.finishedAt = utc_now()
         await store.update_run(run)
         RUNS_COMPLETED.labels(status="failed").inc()
@@ -437,9 +484,176 @@ async def execute_local_run(
         )
 
 
-async def _http_request(method: str, url: str) -> str:
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        response = await client.request(method, url)
+KNOWLEDGE_MAX_BYTES = 2 * 1024 * 1024  # stored text: a text upload, or the text extracted from a PDF/DOCX/PPTX
+KNOWLEDGE_BINARY_MAX_BYTES = 20 * 1024 * 1024  # a PDF, DOCX or PPTX as uploaded (office decks carry pictures)
+KNOWLEDGE_EXTENSIONS = (".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".log")
+
+
+async def search_project_knowledge(project_id: str | None, request: dict[str, Any]) -> list[dict[str, Any]]:
+    """Rank a project's knowledge chunks for a query (XP-6)."""
+    if not project_id:
+        raise ValueError(
+            "KnowledgeBase needs a run that belongs to a project; start it from a project "
+            "or set metadata.projectId on the workflow"
+        )
+    collection = str(request.get("collection") or "default")
+    chunks = await store.list_knowledge_chunks(project_id, collection)
+    return rank_chunks(
+        chunks,
+        str(request.get("query") or ""),
+        top_k=int(request.get("topK") or 4),
+        min_score=float(request.get("minScore") or 0),
+    )
+
+
+def _knowledge_search_for(project_id: str | None):
+    async def knowledge_search(request: dict[str, Any]) -> list[dict[str, Any]]:
+        return await search_project_knowledge(project_id, request)
+
+    return knowledge_search
+
+
+FILE_MAX_BYTES = 50 * 1024 * 1024
+FILE_NAME_MAX_CHARS = 200
+_INLINE_TEMPLATE_PARAM = "templateBase64"
+
+
+def _file_name(name: str) -> str:
+    cleaned = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "_", str(name)).strip(" .")
+    return cleaned[:FILE_NAME_MAX_CHARS] or "file"
+
+
+async def store_project_file(
+    project_id: str,
+    name: str,
+    kind: str,
+    content: bytes,
+    content_type: str,
+    run_id: str | None = None,
+) -> ProjectFileRecord:
+    if len(content) > FILE_MAX_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"File is {len(content)} bytes; the limit is {FILE_MAX_BYTES} ({FILE_MAX_BYTES // 1048576} MB)",
+        )
+    file_id = f"file_{uuid4().hex[:16]}"
+    record = ProjectFileRecord(
+        id=file_id,
+        projectId=project_id,
+        runId=run_id,
+        kind=kind,
+        name=_file_name(name),
+        contentType=content_type or "application/octet-stream",
+        sizeBytes=len(content),
+        sha256=hashlib.sha256(content).hexdigest(),
+        createdAt=utc_now(),
+        url=f"/projects/{project_id}/files/{file_id}/content",
+    )
+    return await store.add_project_file(record, content)
+
+
+def _project_file_loader(project_id: str | None) -> LoadFileCallable:
+    """Read a project file's bytes; shared by the presentation and spreadsheet nodes."""
+
+    async def load_file(file_id: str) -> bytes:
+        if not project_id:
+            raise ValueError("A project file needs a run that belongs to a project")
+        content = await store.get_project_file_content(project_id, file_id)
+        if content is None:
+            raise ValueError(f"File {file_id} is not in this project; select the file again")
+        return content
+
+    return load_file
+
+
+def _run_output_saver(project_id: str | None, run_id: str | None) -> SaveFileCallable:
+    """Store a file a run produced; shared by the presentation and map nodes."""
+
+    async def save_file(name: str, content: bytes, content_type: str) -> dict[str, Any]:
+        if not project_id:
+            raise ValueError("output url stores the file in the project, and this run has none; use output base64")
+        record = await store_project_file(project_id, name, "output", content, content_type, run_id)
+        return record.model_dump(mode="json")
+
+    return save_file
+
+
+def _presentation_service(project_id: str | None, run_id: str | None = None) -> PresentationService:
+    """The presentation seams for the local path, reading this API's store directly."""
+    return PresentationService(load_file=_project_file_loader(project_id), save_file=_run_output_saver(project_id, run_id))
+
+
+async def _externalize_inline_templates(workflow: WorkflowRecord, project_id: str | None) -> WorkflowRecord:
+    """Keep template bytes out of workflow payloads.
+
+    Temporal rejects payloads over 2 MB and a template easily exceeds that, so
+    an inline template becomes a project file referenced by id. Inline bytes on
+    a node that does not read them (source upstream) are dropped.
+    """
+    nodes = workflow.nodes
+    if not any(str(node.params.get(_INLINE_TEMPLATE_PARAM) or "") for node in nodes):
+        return workflow
+    existing: dict[str, str] = {}
+    if project_id:
+        existing = {record.sha256: record.id for record in await store.list_project_files(project_id, "template")}
+    rewritten = []
+    for node in nodes:
+        data = str(node.params.get(_INLINE_TEMPLATE_PARAM) or "")
+        if not data:
+            rewritten.append(node)
+            continue
+        params = {key: value for key, value in node.params.items() if key != _INLINE_TEMPLATE_PARAM}
+        if str(node.params.get("templateSource") or "") == "base64":
+            if not project_id:
+                rewritten.append(node)
+                continue
+            try:
+                content = base64.b64decode(data.split(",", 1)[-1])
+            except (ValueError, TypeError):
+                rewritten.append(node)
+                continue
+            digest = hashlib.sha256(content).hexdigest()
+            if digest not in existing:
+                name = str(params.get("templateName") or params.get("name") or "template") + ".pptx"
+                record = await store_project_file(project_id, name, "template", content, MIME_PPTX)
+                existing[digest] = record.id
+            params.update(templateSource="project", templateId=existing[digest])
+        rewritten.append(node.model_copy(update={"params": params}))
+    return workflow.model_copy(update={"nodes": rewritten})
+
+
+def serialize_run_output(value: Any) -> tuple[str, str]:
+    """Return ``(output_text, output_format)`` for a run's Output value (XP-1).
+
+    ``RunRecord.output`` is text. A string is stored as-is ("text"); anything
+    structured — dicts, lists, numbers, booleans, null — is stored as JSON
+    ("json") so callers can parse it, instead of the Python ``repr`` that
+    ``str()`` used to produce.
+    """
+    if isinstance(value, str):
+        return value, "text"
+    return json.dumps(value, ensure_ascii=False, default=str), "json"
+
+
+async def _http_request(
+    method: str,
+    url: str,
+    headers: dict[str, str] | None = None,
+    body: str | None = None,
+    timeout: float | None = None,
+    full: bool = False,
+) -> str | dict[str, Any]:
+    """The engine's HTTP seam. ``full`` returns status, headers and text and
+    does not raise on 4xx/5xx (API Caller ``responseType: full``)."""
+    async with httpx.AsyncClient(timeout=timeout or 30.0) as client:
+        response = await client.request(
+            method,
+            url,
+            headers=headers,
+            content=body.encode("utf-8") if body is not None else None,
+        )
+        if full:
+            return {"status": response.status_code, "headers": dict(response.headers), "text": response.text}
         response.raise_for_status()
         return response.text
 
@@ -675,7 +889,10 @@ async def delete_workflow(workflow_id: str, caller: Caller = Depends(caller_depe
 
 @app.post("/workflows/{workflow_id}/runs", response_model=RunRecord)
 async def create_run(
-    workflow_id: str, payload: RunRequest, caller: Caller = Depends(caller_dependency)
+    workflow_id: str,
+    payload: RunRequest,
+    caller: Caller = Depends(caller_dependency),
+    wait: float = Query(default=0, ge=0, le=MAX_RUN_WAIT_S, description="Seconds to wait for the run to settle"),
 ) -> RunRecord:
     require_role(caller, "operator")
     workflow = await store.get_workflow(workflow_id)
@@ -683,7 +900,80 @@ async def create_run(
         raise HTTPException(status_code=404, detail=f"Workflow {workflow_id} not found")
     require_project_access(caller, workflow.metadata.get("projectId"))
     with RUN_CREATE_LATENCY.time():
-        return await _create_run_impl(workflow_id, payload)
+        run = await _create_run_impl(workflow_id, payload)
+    return await wait_for_run(run, wait)
+
+
+async def wait_for_run(run: RunRecord, wait_s: float) -> RunRecord:
+    """Return the run once it settles, or as it stands after ``wait_s`` (XP-7).
+
+    Lets an orchestrator call a workflow as a single tool call. A run still in
+    progress when the wait elapses is returned as-is; keep polling GET /runs/{id}.
+    """
+    if wait_s <= 0 or run.status in RUN_SETTLED_STATUSES:
+        return run
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + wait_s
+    while loop.time() < deadline:
+        await asyncio.sleep(min(RUN_WAIT_POLL_S, max(0.0, deadline - loop.time())))
+        latest = await store.get_run(run.id)
+        if latest is not None and latest.status in RUN_SETTLED_STATUSES:
+            return latest
+    return await store.get_run(run.id) or run
+
+
+@app.get("/workflows/{workflow_id}", response_model=WorkflowRecord)
+async def get_workflow(workflow_id: str, caller: Caller = Depends(caller_dependency)) -> WorkflowRecord:
+    workflow = await store.get_workflow(workflow_id)
+    if not workflow:
+        raise HTTPException(status_code=404, detail=f"Workflow {workflow_id} not found")
+    require_project_access(caller, workflow.metadata.get("projectId"))
+    return workflow
+
+
+def published_workflow_id(project_id: str) -> str:
+    return f"wf_{project_id}_published"
+
+
+@app.post("/projects/{project_id}/publish", response_model=ProjectPublishResponse)
+async def publish_project(project_id: str, caller: Caller = Depends(caller_dependency)) -> ProjectPublishResponse:
+    """Freeze the project's saved graph as the workflow external callers run (XP-8).
+
+    Test runs keep using ``wf_<projectId>``; only this endpoint changes
+    ``wf_<projectId>_published``, and its version moves only when the
+    definition changed.
+    """
+    require_role(caller, "owner")
+    require_project_access(caller, project_id)
+    project = await store.get_project(project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail=f"Project {project_id} not found")
+    graph = project.graph if isinstance(project.graph, dict) else {}
+    nodes = graph.get("nodes") or []
+    edges = graph.get("edges") or []
+    if not nodes:
+        raise HTTPException(status_code=422, detail="Project has no saved graph to publish")
+    if not any(isinstance(node, dict) and node.get("componentId") == "Output" for node in nodes):
+        raise HTTPException(status_code=422, detail="Add an Output node before publishing")
+    workflow_metadata = (project.metadata or {}).get("workflowMetadata")
+    try:
+        payload = WorkflowCreateRequest(
+            id=published_workflow_id(project_id),
+            name=project.name,
+            description=project.description,
+            nodes=nodes,
+            edges=edges,
+            metadata={
+                **(workflow_metadata if isinstance(workflow_metadata, dict) else {}),
+                "projectId": project_id,
+                "source": "project_publish",
+            },
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=f"Saved graph is not a valid workflow: {error}") from error
+    workflow = await store.upsert_workflow(payload)
+    workflow = await store.set_workflow_status(workflow.id, "published") or workflow
+    return ProjectPublishResponse(workflow=workflow, invokePath=f"/workflows/{workflow.id}/runs")
 
 
 @app.post("/projects/{project_id}/runs", response_model=RunRecord)
@@ -758,6 +1048,8 @@ async def _create_run_impl(
         metadata["runtimeConfig"] = redacted_config
     if payload.entryNodeId:
         metadata["entryNodeId"] = payload.entryNodeId
+
+    workflow = await _externalize_inline_templates(workflow, project_id)
 
     trace_id = f"trace_{uuid4().hex[:16]}"
     run = await store.create_run(
@@ -882,6 +1174,12 @@ async def append_internal_event(
     run = await store.get_run(run_id)
     if not run:
         raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
+    output_format = "text"
+    if payload.type == "run_succeeded":
+        # XP-1: the worker sends the Output node's raw value; store and emit
+        # the same JSON text the local path produces.
+        output_text, output_format = serialize_run_output(payload.payload.get("output"))
+        payload.payload = {**payload.payload, "output": output_text}
     event = await emit_event(
         run_id=run_id,
         event_type=payload.type,
@@ -893,6 +1191,7 @@ async def append_internal_event(
     if payload.type == "run_succeeded":
         run.status = "succeeded"
         run.output = payload.payload.get("output")
+        run.metadata = {**(run.metadata or {}), "outputFormat": output_format}
         run.finishedAt = utc_now()
         usage = payload.payload.get("usage")
         if isinstance(usage, dict) and usage.get("nodes"):
@@ -928,6 +1227,334 @@ async def append_internal_event(
         await store.update_run(run)
         RUNS_COMPLETED.labels(status=run.status).inc()
     return event
+
+
+async def _read_body_capped(request: Request, limit: int, what: str) -> bytes:
+    """The request body, refusing early (413) once it passes ``limit`` bytes."""
+
+    def too_large(size: int | None) -> HTTPException:
+        shown = f"{size} bytes" if size is not None else "larger"
+        return HTTPException(
+            status_code=413, detail=f"{what} is {shown}; the limit is {limit} ({limit // 1048576} MB)"
+        )
+
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > limit:
+        raise too_large(int(declared))
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > limit:
+            raise too_large(None)
+    return bytes(body)
+
+
+def _text_document(name: str, content_type: str, text: str) -> tuple[str, str]:
+    """Validate an uploaded text document; returns (text, content type)."""
+    content_type = content_type.split(";")[0].strip().lower() or "text/plain"
+    is_text_type = content_type.startswith("text/") or content_type == "application/json"
+    if "\x00" in text or not (is_text_type or name.lower().endswith(KNOWLEDGE_EXTENSIONS)):
+        if is_binary_document(name):
+            raise HTTPException(
+                status_code=415,
+                detail=(
+                    f"{name}: send PDF, DOCX and PPTX as the raw request body "
+                    "(POST /projects/{id}/knowledge?name=<file>&collection=<name>), not as JSON text"
+                ),
+            )
+        raise HTTPException(status_code=415, detail=unsupported_message(name))
+    return text, content_type
+
+
+@app.post(
+    "/projects/{project_id}/knowledge",
+    response_model=KnowledgeDocumentRecord,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {"schema": KnowledgeDocumentCreateRequest.model_json_schema()},
+                "application/octet-stream": {
+                    "schema": {"type": "string", "format": "binary"},
+                    "description": "A .pdf, .docx, .pptx or text file as the raw body; name and collection go in the query.",
+                },
+            },
+        }
+    },
+)
+async def add_knowledge_document(
+    project_id: str,
+    request: Request,
+    name: str | None = Query(default=None, min_length=1, max_length=200),
+    collection: str = Query(default="default", pattern=KNOWLEDGE_COLLECTION_PATTERN),
+    caller: Caller = Depends(caller_dependency),
+) -> KnowledgeDocumentRecord:
+    """Add a document to a project's knowledge base.
+
+    Two request shapes: a JSON body ``{name, collection, content, contentType}`` for text
+    documents, or the file itself as the raw body (``?name=report.pdf&collection=...``)
+    for text, PDF, DOCX and PPTX files. Text is extracted at upload; the file is not kept.
+    """
+    require_role(caller, "owner")
+    require_project_access(caller, project_id)
+    if not await store.get_project(project_id):
+        raise HTTPException(status_code=404, detail=f"Project {project_id} not found")
+
+    is_json = request.headers.get("content-type", "").split(";")[0].strip().lower() == "application/json"
+    upload_size: int | None = None  # set for a binary document: the size users see is the file's
+    if is_json:
+        # A JSON string escapes some characters (up to 6 bytes each), so its cap is looser.
+        body = await _read_body_capped(request, KNOWLEDGE_MAX_BYTES * 3, "Request")
+        try:
+            payload = KnowledgeDocumentCreateRequest.model_validate_json(body)
+        except ValidationError as error:
+            raise HTTPException(
+                status_code=422, detail=json.loads(error.json(include_url=False, include_context=False))
+            )
+        doc_name, doc_collection = payload.name, payload.collection
+        text, content_type = _text_document(doc_name, payload.contentType, payload.content)
+    else:
+        if not name:
+            raise HTTPException(status_code=422, detail="Send the file's name as the 'name' query parameter")
+        doc_name, doc_collection = name, collection
+        if is_binary_document(doc_name):
+            body = await _read_body_capped(request, KNOWLEDGE_BINARY_MAX_BYTES, "File")
+            if not body:
+                raise HTTPException(status_code=422, detail="The file is empty")
+            upload_size = len(body)
+            try:
+                extracted = await run_in_threadpool(extract_binary_text, doc_name, body)
+            except DocumentTextError as error:
+                raise HTTPException(status_code=error.status_code, detail=error.message)
+            text, content_type = extracted.text, extracted.contentType
+        else:
+            _text_document(doc_name, request.headers.get("content-type", "text/plain"), "")  # refuse the type early
+            body = await _read_body_capped(request, KNOWLEDGE_MAX_BYTES, "Document")
+            try:
+                decoded = body.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                raise HTTPException(status_code=415, detail=f"{doc_name} is not UTF-8 text")
+            text, content_type = _text_document(
+                doc_name, request.headers.get("content-type", "text/plain"), decoded
+            )
+    text_size = len(text.encode("utf-8"))
+    if text_size > KNOWLEDGE_MAX_BYTES:
+        origin = "Document" if upload_size is None else "The text extracted from the file"
+        raise HTTPException(
+            status_code=413,
+            detail=f"{origin} is {text_size} bytes; the limit is {KNOWLEDGE_MAX_BYTES} (2 MB) of text",
+        )
+    chunks = chunk_text(text)
+    if not chunks:
+        raise HTTPException(status_code=422, detail="Document has no text")
+    record = KnowledgeDocumentRecord(
+        id=f"kd_{uuid4().hex[:12]}",
+        projectId=project_id,
+        collection=doc_collection,
+        name=doc_name,
+        contentType=content_type,
+        sizeBytes=upload_size if upload_size is not None else text_size,
+        chunkCount=len(chunks),
+        createdAt=utc_now(),
+    )
+    return await store.add_knowledge_document(record, text, chunks)
+
+
+@app.get("/projects/{project_id}/knowledge", response_model=list[KnowledgeDocumentRecord])
+async def list_knowledge_documents(
+    project_id: str,
+    caller: Caller = Depends(caller_dependency),
+    collection: str | None = Query(default=None),
+) -> list[KnowledgeDocumentRecord]:
+    require_project_access(caller, project_id)
+    return await store.list_knowledge_documents(project_id, collection)
+
+
+@app.delete("/projects/{project_id}/knowledge/{doc_id}")
+async def delete_knowledge_document(
+    project_id: str, doc_id: str, caller: Caller = Depends(caller_dependency)
+) -> dict[str, bool]:
+    require_role(caller, "owner")
+    require_project_access(caller, project_id)
+    if not await store.delete_knowledge_document(project_id, doc_id):
+        raise HTTPException(status_code=404, detail=f"Document {doc_id} not found")
+    return {"deleted": True}
+
+
+@app.post("/projects/{project_id}/files", response_model=ProjectFileRecord)
+async def upload_project_file(
+    project_id: str,
+    request: Request,
+    name: str = Query(min_length=1, max_length=FILE_NAME_MAX_CHARS),
+    kind: str = Query(default="template", pattern="^[a-z]{1,32}$"),
+    caller: Caller = Depends(caller_dependency),
+) -> ProjectFileRecord:
+    """Upload a file such as a .pptx template; the request body is the file."""
+    require_role(caller, "owner")
+    require_project_access(caller, project_id)
+    if not await store.get_project(project_id):
+        raise HTTPException(status_code=404, detail=f"Project {project_id} not found")
+    content = await request.body()
+    if not content:
+        raise HTTPException(status_code=422, detail="The file is empty")
+    content_type = request.headers.get("content-type", "application/octet-stream").split(";")[0].strip()
+    return await store_project_file(project_id, name, kind, content, content_type)
+
+
+@app.get("/projects/{project_id}/files", response_model=list[ProjectFileRecord])
+async def list_project_files(
+    project_id: str,
+    caller: Caller = Depends(caller_dependency),
+    kind: str | None = Query(default=None),
+) -> list[ProjectFileRecord]:
+    require_project_access(caller, project_id)
+    return await store.list_project_files(project_id, kind)
+
+
+@app.get("/projects/{project_id}/files/{file_id}/content")
+async def download_project_file(
+    project_id: str, file_id: str, caller: Caller = Depends(caller_dependency)
+) -> Response:
+    require_project_access(caller, project_id)
+    record = await store.get_project_file(project_id, file_id)
+    content = await store.get_project_file_content(project_id, file_id) if record else None
+    if record is None or content is None:
+        raise HTTPException(status_code=404, detail=f"File {file_id} not found")
+    disposition = f"attachment; filename*=UTF-8''{quote(record.name)}"
+    return Response(
+        content=content,
+        media_type=record.contentType,
+        headers={"Content-Disposition": disposition},
+    )
+
+
+@app.delete("/projects/{project_id}/files/{file_id}")
+async def delete_project_file(
+    project_id: str, file_id: str, caller: Caller = Depends(caller_dependency)
+) -> dict[str, bool]:
+    require_role(caller, "owner")
+    require_project_access(caller, project_id)
+    if not await store.delete_project_file(project_id, file_id):
+        raise HTTPException(status_code=404, detail=f"File {file_id} not found")
+    return {"deleted": True}
+
+
+@app.post("/projects/{project_id}/knowledge/search", response_model=list[KnowledgeSearchResult])
+async def search_knowledge(
+    project_id: str, payload: KnowledgeSearchRequest, caller: Caller = Depends(caller_dependency)
+) -> list[KnowledgeSearchResult]:
+    require_role(caller, "operator")
+    require_project_access(caller, project_id)
+    results = await search_project_knowledge(project_id, payload.model_dump())
+    return [KnowledgeSearchResult(**result) for result in results]
+
+
+@app.post("/internal/runs/{run_id}/knowledge/search", response_model=list[KnowledgeSearchResult])
+async def internal_knowledge_search(
+    run_id: str,
+    payload: KnowledgeSearchRequest,
+    x_internal_token: str | None = Header(default=None),
+) -> list[KnowledgeSearchResult]:
+    """Knowledge search for a worker mid-run, scoped to the run's project (XP-6)."""
+    require_internal_token(x_internal_token)
+    run = await store.get_run(run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
+    if not run.projectId:
+        raise HTTPException(status_code=409, detail=f"Run {run_id} has no project scope")
+    results = await search_project_knowledge(run.projectId, payload.model_dump())
+    return [KnowledgeSearchResult(**result) for result in results]
+
+
+async def _run_project(run_id: str) -> RunRecord:
+    run = await store.get_run(run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
+    if not run.projectId:
+        raise HTTPException(status_code=409, detail=f"Run {run_id} has no project scope")
+    return run
+
+
+async def _internal_runtime_config(run: RunRecord, payload: dict[str, Any]) -> dict[str, Any]:
+    """The worker sends the node's config with secrets resolved; else use the run's."""
+    sent = payload.pop("runtimeConfig", None)
+    if isinstance(sent, dict):
+        return sent
+    stored = run.metadata.get("runtimeConfig", {}) if isinstance(run.metadata, dict) else {}
+    return await _resolve_local_secret_refs(stored, run.projectId)
+
+
+def _datasource_error(error: Exception) -> HTTPException:
+    """422 is deterministic (bad SQL, bad config); the worker does not retry it."""
+    if isinstance(error, HTTPException):
+        return error
+    if isinstance(error, ValueError):
+        return HTTPException(status_code=422, detail=str(error))
+    logger.warning("Data source request failed: %s", error)
+    return HTTPException(status_code=502, detail=str(error) or type(error).__name__)
+
+
+@app.post("/internal/runs/{run_id}/database/query")
+async def internal_database_query(
+    run_id: str,
+    payload: dict[str, Any],
+    x_internal_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    require_internal_token(x_internal_token)
+    run = await _run_project(run_id)
+    try:
+        return await run_database_request(payload, await _internal_runtime_config(run, payload))
+    except Exception as error:
+        raise _datasource_error(error) from error
+
+
+@app.post("/internal/runs/{run_id}/vector/search")
+async def internal_vector_search(
+    run_id: str,
+    payload: dict[str, Any],
+    x_internal_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    require_internal_token(x_internal_token)
+    run = await _run_project(run_id)
+    try:
+        return await run_vector_search(payload, await _internal_runtime_config(run, payload))
+    except Exception as error:
+        raise _datasource_error(error) from error
+
+
+@app.get("/internal/runs/{run_id}/files/{file_id}")
+async def internal_get_file(
+    run_id: str,
+    file_id: str,
+    x_internal_token: str | None = Header(default=None),
+) -> Response:
+    """A project file for a worker mid-run, scoped to the run's project."""
+    require_internal_token(x_internal_token)
+    run = await _run_project(run_id)
+    content = await store.get_project_file_content(run.projectId or "", file_id)
+    if content is None:
+        raise HTTPException(status_code=404, detail=f"File {file_id} is not in this project")
+    return Response(content=content, media_type="application/octet-stream")
+
+
+@app.post("/internal/runs/{run_id}/files", response_model=ProjectFileRecord)
+async def internal_store_file(
+    run_id: str,
+    request: Request,
+    name: str = Query(min_length=1),
+    x_internal_token: str | None = Header(default=None),
+) -> ProjectFileRecord:
+    """Store a document a worker generated; the node's output links to it."""
+    require_internal_token(x_internal_token)
+    run = await _run_project(run_id)
+    return await store_project_file(
+        run.projectId or "",
+        name,
+        "output",
+        await request.body(),
+        request.headers.get("content-type", "application/octet-stream"),
+        run_id,
+    )
 
 
 @app.get("/internal/runs/{run_id}/secrets/{secret_name}")

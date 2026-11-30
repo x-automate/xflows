@@ -5,6 +5,7 @@ from collections import defaultdict, deque
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
+from .errors import mark_failed_node
 from .predicates import evaluate_when
 
 
@@ -27,9 +28,17 @@ def normalize_workflow_graph(
         provider_child = children[0] if children else None
         if provider_child:
             merged["componentId"] = provider_child.get("componentId", merged.get("componentId"))
+            # The editor writes every catalog param of a provider, so an empty
+            # one means "not set": it must not erase the container's value
+            # (outputSchema on the LLM block was lost this way).
+            container_params = node.get("params", {}) or {}
             merged["params"] = {
-                **(node.get("params", {}) or {}),
-                **(provider_child.get("params", {}) or {}),
+                **container_params,
+                **{
+                    key: value
+                    for key, value in (provider_child.get("params", {}) or {}).items()
+                    if value not in ("", None) or key not in container_params
+                },
             }
             merged["providerComponentId"] = provider_child.get("componentId")
         normalized_nodes.append(merged)
@@ -109,18 +118,34 @@ def execution_batches(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) 
 
 def _assemble_payload(
     deliveries: list[tuple[int, dict[str, Any] | None, dict[str, Any]]],
+    wired_sources: list[str] | None = None,
 ) -> dict[str, Any]:
+    """Merge a node's deliveries into one input payload.
+
+    Besides the value, the payload names where it came from so templates can
+    address each upstream as ``{nodes.<id>}`` (XP-2): ``sourceNodeId`` for a
+    single delivery, ``branchSources`` (edge key -> source id) on a fan-in, and
+    ``upstreamIds`` for every node wired in, delivered or not.
+    """
+    upstream = {"upstreamIds": list(wired_sources or [])}
     payloads = [payload for _, _, payload in deliveries]
     if len(payloads) == 1:
-        return payloads[0]
+        edge = deliveries[0][1]
+        if edge is None:
+            return {**payloads[0], **upstream}
+        return {**payloads[0], "sourceNodeId": edge.get("source"), **upstream}
     branches: dict[str, Any] = {}
+    branch_sources: dict[str, Any] = {}
     for _, edge, payload in deliveries:
         key = _edge_key(edge) if edge else "root"
         branches[key] = payload
+        branch_sources[key] = edge.get("source") if edge else None
     return {
         "value": payloads[0].get("value", ""),
         "branches": branches,
+        "branchSources": branch_sources,
         "items": payloads,
+        **upstream,
     }
 
 
@@ -151,12 +176,26 @@ class NodeGraphRunner:
         edge_index = {key: idx for idx, key in enumerate(_edge_key(edge) for edge in edge_list)}
         out_edges_by_source: dict[str, list[dict[str, Any]]] = defaultdict(list)
         incoming_count: dict[str, int] = defaultdict(int)
+        wired_sources: dict[str, list[str]] = defaultdict(list)
+        data_sources: dict[str, set[str]] = defaultdict(set)
         for edge in edge_list:
             out_edges_by_source[edge["source"]].append(edge)
             incoming_count[edge["target"]] += 1
+            if edge["source"] not in wired_sources[edge["target"]]:
+                wired_sources[edge["target"]].append(edge["source"])
+            if (edge.get("kind") or "data") != "error":
+                data_sources[edge["target"]].add(edge["source"])
 
         outputs: dict[str, dict[str, Any]] = {}
         statuses: dict[str, str] = {}
+        # XP-12: a node that failed into its error branch, and everything that
+        # takes data from it, is "poisoned" — downstream nodes skip rather than
+        # run on the surviving half of a fan-in. Nodes on the error branch are
+        # "recovering": a node fed by one still runs, so a recovery path can
+        # rejoin the Output. A merge after a router is unaffected (untaken
+        # branches are skipped, not failed).
+        poisoned: set[str] = set()
+        recovering: set[str] = set()
         pending: dict[str, list[tuple[int, dict[str, Any] | None, dict[str, Any]]]] = defaultdict(list)
         failure: BaseException | None = None
 
@@ -189,6 +228,14 @@ class NodeGraphRunner:
             nonlocal failure
             node = node_by_id[node_id]
             deliveries = pending.pop(node_id, [])
+            recovery = any(
+                edge is not None and ((edge.get("kind") or "data") == "error" or edge.get("source") in recovering)
+                for _, edge, _ in deliveries
+            )
+            if data_sources.get(node_id, set()) & poisoned and not recovery:
+                statuses[node_id] = "skipped"
+                poisoned.add(node_id)
+                return
             if not deliveries:
                 if incoming_count.get(node_id, 0) > 0:
                     statuses[node_id] = "skipped"
@@ -200,7 +247,7 @@ class NodeGraphRunner:
                 )
                 deliveries = [(0, None, {"value": value})]
             deliveries.sort(key=lambda item: item[0])
-            input_payload = _assemble_payload(deliveries)
+            input_payload = _assemble_payload(deliveries, wired_sources.get(node_id, []))
             try:
                 result = await execute_node(node, input_payload)
             except Exception as exc:
@@ -210,6 +257,7 @@ class NodeGraphRunner:
                 )
                 if has_error_edge:
                     statuses[node_id] = "failed_routed"
+                    poisoned.add(node_id)
                     deliver_error(node_id, exc)
                 elif str(node.get("onError") or "").lower() == "continue":
                     fallback = {
@@ -221,11 +269,14 @@ class NodeGraphRunner:
                     deliver_data(node_id, fallback)
                 else:
                     statuses[node_id] = "failed"
+                    mark_failed_node(exc, node_id, str(node.get("componentId") or ""))
                     if failure is None:
                         failure = exc
                 return
             outputs[node_id] = result
             statuses[node_id] = "succeeded"
+            if recovery:
+                recovering.add(node_id)
             deliver_data(node_id, result)
 
         for batch in execution_batches(self.nodes, edge_list):

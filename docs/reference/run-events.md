@@ -14,7 +14,7 @@ Pydantic mirror in `apps/api/app/models.py` (`RunEvent`, `InternalRunEventReques
 | `node_failed` | API fallback / worker | Node raised | `{error: "…"}` |
 | `run_awaiting_review` | worker (`xflows.prepare_approval`, XU-5) | Approval gate parked the run; run status becomes `awaiting_review` | `{summary: "…", signalTimeoutS: 259200}` |
 | `signal_received` | API (approval endpoints) / worker (`xflows.record_approval`) | A HITL decision was recorded | `{signal: "approved|rejected|request_changes|timeout", reviewer, comment, evidence}` |
-| `run_succeeded` | API fallback / worker completion | Run finished successfully | `{output: "…"}` |
+| `run_succeeded` | API fallback / worker completion | Run finished successfully | `{output: "…"}` — always text; structured Output values are JSON-encoded, the same string as `RunRecord.output` (XP-1) |
 | `run_failed` | API fallback / worker completion | Run failed | `{error: "…"}` |
 
 Run-state side effects for the new types (internal ingestion endpoint): `run_awaiting_review`

@@ -6,6 +6,8 @@ from typing import Any
 from ..base import BaseNodeExecutor
 from ..context import NodeExecutionContext
 from ..result import NodeExecutionResult
+from ..templating import first_error
+from .http import perform_http_call
 
 
 class WebhookTriggerExecutor(BaseNodeExecutor):
@@ -130,8 +132,7 @@ class ErrorLogExecutor(BaseNodeExecutor):
         if level not in _LOG_LEVELS:
             level = "error"
 
-        error = input_payload.get("error")
-        error = error if isinstance(error, dict) else {}
+        error = first_error(input_payload)
         failed_node = str(error.get("nodeId") or "")
         failed_component = str(error.get("componentId") or "")
         reason = str(error.get("message") or "")
@@ -181,13 +182,7 @@ class ApiCallerExecutor(BaseNodeExecutor):
         input_payload: dict[str, Any],
         context: NodeExecutionContext,
     ) -> NodeExecutionResult:
-        params = node.get("params", {}) or {}
-        method = str(params.get("method", "GET")).upper()
-        url = str(params.get("url", ""))
-        if not url:
-            raise ValueError("ApiCaller requires a URL")
-        response_text = await context.http_request(method, url)
-        return NodeExecutionResult(value=response_text, metadata={"status": "ok", "method": method, "url": url})
+        return await perform_http_call(node, input_payload, context, component="ApiCaller")
 
 
 class LangfuseTracerExecutor(BaseNodeExecutor):

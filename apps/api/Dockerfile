@@ -11,6 +11,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY packages/xflows-engine/xflows_engine ./xflows_engine
 COPY apps/api/app ./app
 
-EXPOSE 8000
+EXPOSE 10101
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "10101"]

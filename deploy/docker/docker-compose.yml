@@ -12,7 +12,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "10103:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
@@ -27,7 +27,7 @@ services:
     volumes:
       - redis_data:/data
     ports:
-      - "6379:6379"
+      - "10104:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -48,7 +48,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PWD: ${POSTGRES_PASSWORD}
     ports:
-      - "7233:7233"
+      - "10105:7233"
 
   temporal-ui:
     image: temporalio/ui:2.31.2
@@ -61,7 +61,7 @@ services:
       TEMPORAL_ADDRESS: temporal:7233
       TEMPORAL_UI_PORT: 8081
     ports:
-      - "8081:8081"
+      - "10106:8081"
 
   litellm:
     image: ghcr.io/berriai/litellm:main-stable
@@ -79,7 +79,18 @@ services:
     volumes:
       - ./litellm_config.yaml:/app/config.yaml:ro
     ports:
-      - "4000:4000"
+      - "10107:4000"
+
+  searxng:
+    image: searxng/searxng:2026.5.31-7159b8aed
+    profiles: ["core"]
+    restart: unless-stopped
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-change-me-in-production}
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    ports:
+      - "127.0.0.1:10108:8080"
 
   api:
     build:
@@ -95,6 +106,7 @@ services:
       TEMPORAL_HOST_PORT: temporal:7233
       TEMPORAL_TASK_QUEUE: xflows-workflows
       TEMPORAL_NAMESPACE: default
+      SEARXNG_BASE_URL: http://searxng:8080
     depends_on:
       postgres:
         condition: service_healthy
@@ -103,13 +115,13 @@ services:
       temporal:
         condition: service_started
     ports:
-      - "8000:8000"
+      - "10101:10101"
     healthcheck:
       test:
         - CMD
         - python
         - -c
-        - import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)
+        - import urllib.request; urllib.request.urlopen('http://localhost:10101/health', timeout=5)
       interval: 15s
       timeout: 5s
       retries: 10
@@ -123,7 +135,7 @@ services:
     env_file:
       - .env
     environment:
-      API_BASE_URL: http://api:8000
+      API_BASE_URL: http://api:10101
       TEMPORAL_HOST_PORT: temporal:7233
       TEMPORAL_TASK_QUEUE: xflows-workflows
       TEMPORAL_NAMESPACE: default
@@ -137,7 +149,7 @@ services:
       temporal:
         condition: service_started
     ports:
-      - "9464:9464"
+      - "10102:10102"
 
   web:
     build:
@@ -153,7 +165,7 @@ services:
     environment:
       VITE_API_BASE_URL: ${VITE_API_BASE_URL}
     ports:
-      - "4173:4173"
+      - "10100:10100"
 
   clickhouse:
     image: clickhouse/clickhouse-server:24.8-alpine
@@ -166,8 +178,8 @@ services:
     volumes:
       - clickhouse_data:/var/lib/clickhouse
     ports:
-      - "8123:8123"
-      - "9000:9000"
+      - "10112:8123"
+      - "10113:9000"
 
   langfuse:
     image: langfuse/langfuse:2
@@ -195,7 +207,7 @@ services:
       LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY}
       TELEMETRY_ENABLED: "false"
     ports:
-      - "3001:3000"
+      - "10109:3000"
 
   prometheus:
     image: prom/prometheus:v2.54.1
@@ -212,7 +224,7 @@ services:
       worker:
         condition: service_started
     ports:
-      - "9090:9090"
+      - "10110:9090"
 
   grafana:
     image: grafana/grafana:11.2.2
@@ -227,7 +239,7 @@ services:
     volumes:
       - grafana_data:/var/lib/grafana
     ports:
-      - "3000:3000"
+      - "10111:3000"
 
 volumes:
   postgres_data:

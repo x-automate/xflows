@@ -1,0 +1,49 @@
+{
+  "$schema": "../../workflow.schema.json",
+  "id": "wf_ppt_template_fill",
+  "name": "Fill a PowerPoint template from text, improved by an LLM",
+  "description": "Select the .pptx once on the PowerPoint Template node. Inspect lists its fields and the JSON Schema that fills them; the Prompt gives both to the LLM with the user's text; the LLM rewrites the text field by field under that schema; the Report fills the same template and returns a download link. Works with templates marked up with {{tags}} and with finished decks whose sample text is replaced.",
+  "version": 1,
+  "status": "draft",
+  "nodes": [
+    { "id": "inp", "componentId": "Input", "x": 40, "y": 120, "params": {} },
+    { "id": "tpl", "componentId": "PowerPointTemplate", "x": 40, "y": 320, "params": {
+        "templateSource": "project",
+        "templateId": "",
+        "templateName": ""
+      } },
+    { "id": "inspect", "componentId": "PowerPointTemplateInspect", "x": 280, "y": 320, "params": {
+        "templateSource": "upstream",
+        "fields": "auto",
+        "output": "json"
+      } },
+    { "id": "prm", "componentId": "PromptTemplate", "x": 520, "y": 200, "params": {
+        "system": "You are a careful presentation author. You improve the wording of what you are given. You never add facts.",
+        "template": "You are filling a PowerPoint template using ONLY the user's information below. You know nothing else about the people, places or events in it: if a fact is not written there, you do not know it.\n\nTEMPLATE FIELDS\nEach line gives a field key and the SAMPLE text now in that field. A sample shows the language, tone and format to follow. Its facts belong to an earlier deck: never reuse them.\n{nodes.inspect.text}\n\nUSER'S INFORMATION\n{nodes.inp}\n\nReturn a value for every field:\n- Rewrite the user's wording so it reads clearly and professionally, in the sample's language. Improving wording means better sentences, not more facts.\n- Follow each sample's format (dates, times, line breaks) and stay within any limit shown. A field may be much shorter than its sample: write only what the user's information supports.\n- A field whose sample is a fixed label or heading that fits any deck keeps its sample text unchanged.\n- If the user's information gives nothing for a field, return an empty string, even if you know the answer. Told only a person's name and title, a biography field holds just that name and title.\n- A table is a list of rows, each a list of cell strings in the column order shown, without the header.",
+        "outputSchema": "{nodes.inspect.fillSchema}"
+      } },
+    { "id": "llm", "componentId": "LLM", "x": 760, "y": 200, "params": {
+        "temperature": 0.2,
+        "max_tokens": 4000
+      }, "timeoutS": 120 },
+    { "id": "ppt", "componentId": "PowerPointReport", "x": 1000, "y": 260, "params": {
+        "mode": "fill_template",
+        "templateSource": "upstream",
+        "data": "{nodes.llm}",
+        "onMissing": "fail",
+        "fileName": "report-{run.id}.pptx",
+        "output": "url"
+      }, "timeoutS": 120 },
+    { "id": "out", "componentId": "Output", "x": 1240, "y": 260, "params": {} }
+  ],
+  "edges": [
+    { "id": "e_inp_prm", "source": "inp", "target": "prm", "kind": "data" },
+    { "id": "e_tpl_inspect", "source": "tpl", "target": "inspect", "kind": "data" },
+    { "id": "e_inspect_prm", "source": "inspect", "target": "prm", "kind": "data" },
+    { "id": "e_prm_llm", "source": "prm", "target": "llm", "kind": "data" },
+    { "id": "e_tpl_ppt", "source": "tpl", "target": "ppt", "kind": "data" },
+    { "id": "e_llm_ppt", "source": "llm", "target": "ppt", "kind": "data" },
+    { "id": "e_ppt_out", "source": "ppt", "target": "out", "kind": "data" }
+  ],
+  "metadata": { "persona": "report", "kind": "template-fill" }
+}

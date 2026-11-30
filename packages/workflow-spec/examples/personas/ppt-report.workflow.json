@@ -1,0 +1,35 @@
+{
+  "$schema": "../../workflow.schema.json",
+  "id": "wf_ppt_report",
+  "name": "PowerPoint report from a list of information",
+  "description": "Takes notes or sections as text or JSON, asks an LLM to shape them into slides under a schema, and generates a .pptx deck with no template. The output is a download link and file details.",
+  "version": 1,
+  "status": "draft",
+  "nodes": [
+    { "id": "inp", "componentId": "Input", "x": 40, "y": 200, "params": {} },
+    { "id": "prm_slides", "componentId": "PromptTemplate", "x": 240, "y": 200, "params": {
+        "system": "You are a careful analyst and presentation author. From the user's notes or sections, produce crisp slide titles and short bullet points. Never invent facts.",
+        "template": "Information:\n{input}\n\nWrite a short deck from it: a title, an optional subtitle, and one slide per topic with short bullets. Use speaker notes for detail that does not fit a bullet, or an empty string.",
+        "outputSchema": "{\"type\":\"object\",\"properties\":{\"title\":{\"type\":\"string\"},\"subtitle\":{\"type\":\"string\"},\"slides\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"title\":{\"type\":\"string\"},\"bullets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"notes\":{\"type\":\"string\"}},\"required\":[\"title\",\"bullets\",\"notes\"],\"additionalProperties\":false}}},\"required\":[\"title\",\"subtitle\",\"slides\"],\"additionalProperties\":false}"
+      } },
+    { "id": "llm_slides", "componentId": "LLM", "x": 480, "y": 200, "params": { "temperature": 0.2, "max_tokens": 3000 }, "timeoutS": 120 },
+    { "id": "ppt", "componentId": "PowerPointReport", "x": 720, "y": 200, "params": {
+        "mode": "generate",
+        "title": "{nodes.llm_slides.title}",
+        "subtitle": "{nodes.llm_slides.subtitle}",
+        "data": "{nodes.llm_slides}",
+        "fileName": "report-{run.id}.pptx",
+        "output": "url",
+        "includeSummarySlide": true,
+        "theme": "corporate"
+      }, "timeoutS": 60 },
+    { "id": "out", "componentId": "Output", "x": 960, "y": 200, "params": {} }
+  ],
+  "edges": [
+    { "id": "e_inp_prm", "source": "inp", "target": "prm_slides", "kind": "data" },
+    { "id": "e_prm_llm", "source": "prm_slides", "target": "llm_slides", "kind": "data" },
+    { "id": "e_llm_ppt", "source": "llm_slides", "target": "ppt", "kind": "data" },
+    { "id": "e_ppt_out", "source": "ppt", "target": "out", "kind": "data" }
+  ],
+  "metadata": { "persona": "report", "kind": "report" }
+}

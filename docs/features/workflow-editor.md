@@ -141,8 +141,27 @@ render as an inner chip of their container:
   category, and only **one provider per container** is allowed.
 - The provider chip has a remove button.
 - At run time, graph normalization **promotes** the provider into the container: the merged node
-  takes the child's `componentId` and merges params (child wins), so provider params are what the
+  takes the child's `componentId` and merges params (child wins, unless its value is empty), so provider params are what the
   executor sees. See [node execution reference](../reference/node-execution.md#graph-normalization).
+
+## Sticky Notes
+
+Notes are free-text comments pinned to the canvas, for explaining what a part of a flow does.
+
+- Add one from **Annotations → Sticky note** at the top of the Component Panel: drag it onto
+  the canvas, or double-click it (search "note" or "comment" to find it).
+- Type straight into the note. Drag it by its top bar, resize it from the bottom-right corner.
+- When a note is selected its bar shows five colours and a delete button; `Delete`,
+  `Ctrl+D` and undo/redo work on notes as on nodes. A drag, a resize or one burst of typing
+  is one undo step.
+- Notes sit behind edges and nodes and have no ports, so they cannot be wired.
+- In the live view notes are shown read-only.
+
+Notes are stored in the graph's own `notes` list (`{ id, x, y, w, h, text, color }`), beside
+`nodes` and `edges` and never inside `nodes`. Validation, step order, the run payload and
+required configs only read `nodes`/`edges`, so notes never reach the engine. They are kept in the
+project graph, in Save/Load JSON, and across a JSON-tab Replace (the workflow document itself does
+not include them). Helpers live in `features/workflow/notes.js`.
 
 ## Drag & Drop
 
@@ -161,7 +180,7 @@ render as an inner chip of their container:
 - Tooltip shows the component description.
 - Double-click adds the component; drag places it precisely.
 
-See the [node catalog](node-catalog.md) for the full list of the 42 components.
+See the [node catalog](node-catalog.md) for the full list of the 51 components.
 
 ## Parameter Editing
 

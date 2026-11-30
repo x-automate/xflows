@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     langfuse_host: str | None = None
     langfuse_public_key: str | None = None
     langfuse_secret_key: str | None = None
-    api_base_url: str = "http://api:8000"
+    api_base_url: str = "http://api:10101"
     internal_api_token: str | None = None
 
     xws_enabled: bool = True
