@@ -16,11 +16,13 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
+# psycopg2 is the driver requirements.txt installs. Name it explicitly:
+# SQLAlchemy 2.1 maps a bare postgresql:// to psycopg (v3), which is not installed.
 database_url = settings.database_url
-if database_url.startswith("postgresql+asyncpg://"):
-    database_url = database_url.replace("postgresql+asyncpg://", "postgresql+psycopg2://", 1)
-elif database_url.startswith("postgres://"):
-    database_url = database_url.replace("postgres://", "postgresql://", 1)
+for prefix in ("postgresql+asyncpg://", "postgresql://", "postgres://"):
+    if database_url.startswith(prefix):
+        database_url = "postgresql+psycopg2://" + database_url[len(prefix):]
+        break
 config.set_main_option("sqlalchemy.url", database_url)
 
 target_metadata = None

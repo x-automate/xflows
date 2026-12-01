@@ -443,17 +443,37 @@ class PostgresFileStoreTests(unittest.IsolatedAsyncioTestCase):
             await pool.close()
 
 
+# Schemas that deliberately go beyond what strict mode can express. The engine
+# sends them with strict false (no HTTP 400) and still validates the reply
+# against the full schema, with repair.
+NON_STRICT_BY_DESIGN = {
+    # Cross-field if/then rules (statusKey follows the status, bucket follows
+    # the category), and a status the model may leave "" so the run stops
+    # rather than guess: strict decoding would force one of the enum values.
+    ("vip-participants-report.workflow.json", "prm"),
+}
+
+
 class ExampleDocumentTests(unittest.TestCase):
     def test_every_llm_schema_in_the_examples_is_strict_compatible(self) -> None:
         """A schema strict mode rejects is an HTTP 400 from OpenAI and Azure."""
-        from xflows_engine.executors.llm import _is_strict_compatible
+        from xflows_engine.executors.llm import _is_strict_compatible, _response_format
 
+        seen = set()
         for path in EXAMPLES.glob("*.workflow.json"):
             document = json.loads(path.read_text(encoding="utf-8"))
             for node in document["nodes"]:
                 schema = node["params"].get("outputSchema")
                 if schema and not str(schema).startswith("{nodes."):
-                    self.assertTrue(_is_strict_compatible(json.loads(schema)), f"{path.name} node {node['id']}")
+                    key = (path.name, node["id"])
+                    parsed = json.loads(schema)
+                    if key in NON_STRICT_BY_DESIGN:
+                        seen.add(key)
+                        self.assertFalse(_is_strict_compatible(parsed), f"{key} is strict now; drop it from the list")
+                        self.assertFalse(_response_format(parsed)["json_schema"]["strict"], key)
+                    else:
+                        self.assertTrue(_is_strict_compatible(parsed), f"{path.name} node {node['id']}")
+        self.assertEqual(seen, NON_STRICT_BY_DESIGN, "a listed node no longer exists")
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ How to run each app outside Docker, run the tests, and use the eval harness.
 
 ## Prerequisites
 
-- Python 3.11 (API + workers), Node 20 (web), and optionally a local Postgres/Redis/Temporal
+- Python 3.11 (API + workers), Node 22 (web), and optionally a local Postgres/Redis/Temporal
   (or run just the infrastructure via Docker Compose and the apps natively).
 
 ## Infrastructure Only (fast loop)
