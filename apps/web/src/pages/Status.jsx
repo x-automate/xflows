@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 function Status() {
   const apiBaseUrl = useMemo(
-    () => import.meta.env.VITE_API_BASE_URL || "http://localhost:8000",
+    () => import.meta.env.VITE_API_BASE_URL || "http://localhost:10101",
     []
   );
   const [data, setData] = useState(null);

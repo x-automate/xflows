@@ -29,7 +29,7 @@ read from it via `catalog/catalog-meta.js`.
                             "required": true, "default": "...", "help": "..." } ],
       "backendActivity": "xflows.execute_node"
     }
-    // 42 components total
+    // 51 components total
   ]
 }
 ```
@@ -44,7 +44,7 @@ Field semantics:
 | `statusNote` | Optional: why the node is `partial`/`planned` and which upgrade wave fixes it (XU-x) |
 | `accepts` | Container only: categories that may be nested inside |
 | `configs` | Container config slots (bottom ports) for attaching aux nodes via config edges |
-| `params` | Parameter schema rendered by the properties panel/param modal (types: `text`, `textarea`, `number` + `step`, `select` + `options`, `bool`) |
+| `params` | Parameter schema rendered by the properties panel/param modal (types: `text`, `textarea`, `number` + `step`, `select` + `options`, `bool`, `file` (uploads to the project and stores the id; `nameParam` holds its name), `hidden`). `visibleWhen: {param: [values]}` shows a param only where it applies |
 | `projectConfigs` | Fields surfaced on the project Configs tab when this component is present in the flow |
 | `backendActivity` | The Temporal activity that will execute this component (currently `xflows.execute_node` for all); unknown values are reported by `getUnsupportedComponents()` and block runs |
 
@@ -67,8 +67,8 @@ Adapter modules:
 
 | Status | Count | Components |
 |---|---|---|
-| working | 28 | Input, Output, PromptTemplate, LLM, OpenAIChat, AnthropicChat, LiteLLM, ApiCaller, IfElse, Switch, Wait, Approval, AgentLoop, SchemaValidate, Codegen, SubWorkflow, XWSS3, XWSLambdaInvoke, XWSIAMEvaluate, XWSRelayNotify, XWSGatewayLLM, XWSAudit, WebSearch, VectorStore, Webhook, XWSEventTrigger, TraceLog, ErrorLog |
-| partial | 2 | HttpRequest (headers/body/auth ignored, XF-09), LangfuseTracer (node params not applied; run-level tracing active) |
+| working | 37 | Input, Output, PromptTemplate, LLM, OpenAIChat, AnthropicChat, LiteLLM, ApiCaller, HttpRequest, IfElse, Switch, Wait, Approval, AgentLoop, SchemaValidate, Codegen, SubWorkflow, JsonTransform, KnowledgeBase, XWSS3, XWSLambdaInvoke, XWSIAMEvaluate, XWSRelayNotify, XWSGatewayLLM, XWSAudit, WebSearch, Webhook, XWSEventTrigger, TraceLog, ErrorLog, DatabaseQuery, SpreadsheetRead, VectorSearch, PowerPointReport, PowerPointTemplate, PowerPointTemplateInspect, DelegationsMap |
+| partial | 2 | VectorStore (pass-through placeholder; use KnowledgeBase for retrieval), LangfuseTracer (node params not applied; run-level tracing active) |
 | planned | 12 | ReActAgent (XU-3), CodeExec, Summarizer, JsonParser, RegexExtract, Markdown, Tracer, LangsmithTracer (Wave 6), Guardrail, LoopOverItems (Wave 6), XWSDmsIntrospect, XWSApigwRegister |
 
 The seven working XWS tools execute via the SigV4-signed XWS transport with
@@ -92,6 +92,12 @@ Wave 1 control-flow semantics (XU-6):
   the run; `onError: "continue"` passes the upstream payload downstream instead.
 - Fan-in to one node from multiple upstream nodes merges deterministically: single input
   passes through untouched; multiple inputs produce `{value: <first edge>, branches: {edgeId: payload}, items: [...]}`.
+  Every payload also names its sources (`sourceNodeId`, `branchSources`, `upstreamIds`) so
+  templates can address each upstream as `{nodes.<id>}` — see [Template variables](#template-variables).
+- A node that fails into its error branch skips every node that takes **data** from it,
+  transitively, so a fan-in never runs on its surviving half (XP-12). Nodes fed by the error
+  branch still run, so a recovery path can rejoin the Output; a merge after an untaken router
+  branch is unaffected.
 - Nodes execute level-by-level: independent nodes in the same level run concurrently.
 - `Wait` pauses via a durable Temporal timer (`workflow.sleep`), not a blocked worker.
 - `Approval` parks via durable Temporal signals (`approve`/`reject`/`request_changes`) with a
@@ -99,7 +105,48 @@ Wave 1 control-flow semantics (XU-6):
   downstream `when` predicates route on `value.decision` (e.g. `value.decision == 'approved'`).
   Signals arrive via `POST /runs/{id}/approve|reject|request-changes`.
 
-## Categories (14)
+## Template variables
+
+`PromptTemplate` (`template`, `system`, `outputSchema`), `ApiCaller` / `HttpRequest` (`url`, `headers`,
+`body`), `KnowledgeBase` (`collection`, `query`), `WebSearch` (`query`, `baseUrl`, `categories`,
+`engines`, `language`), `DatabaseQuery` (`sql`, `parameters`, `connection`, `schemaFilter`),
+`VectorSearch` (`table`, `query`, `filter`), the PowerPoint nodes (`templateUrl`, `title`, `subtitle`,
+`data`, `images`, `slides`, `fileName`) and `JsonTransform` (`template`) render placeholders
+(XP-2, `xflows_engine/templating.py`):
+
+| Placeholder | Resolves to |
+|---|---|
+| `{input}` / `{input.a.0.b}` | this node's input value; paths walk keys and list indexes (`-1` = last) and parse JSON text on the way |
+| `{nodes.<id>}` / `{nodes.<id>.path}` | the value of a node wired **directly** into this one; a typo fails the node, naming the wired ids |
+| `{error}` / `{error.message\|nodeId\|componentId}` | the failure delivered on an error edge (first one on a fan-in of error edges) |
+| `{now}` | current time, UTC, ISO-8601 with microseconds |
+| `{run.id}` / `{run.traceId}` | the run |
+| `{config.<key>}` | the node's runtime config; **secret-shaped keys only in API Caller / HTTP `headers`, `query` and `body`** — never in a URL template, and never echoed in events or metadata |
+
+Filters chain with `|`: `json` (JSON literal), `round[:n]`, `add:n`, `default:value` (a literal
+number, `true`, `false` or `null` keeps its type, so `{input.day|default:0}` is a number in JSON),
+`lookup:table` (JSON Transform), `upper`, `lower`, `url` (percent-encode), `base64`, `tz:zone`
+(`UTC`, `+04:00`, seconds such as `14400`, or an IANA name). An argument starting with `$` is
+a path: `{now|tz:$nodes.api_forecast.utc_offset_seconds}`. Structured values render as JSON,
+missing ones as empty text (`null` under `|json`); unknown filters fail the node. Text that is not
+a placeholder with one of these roots (`{name}`, JSON braces) is left as written, so existing
+`{input}` templates render as before.
+
+Aggregation filters (VP-5) read a list: `count`, `countby:<path>`, `groupby:<path>`, `sum[:path]`,
+`uniq`. The argument is a dotted path **into each item** (`{nodes.sheet.records|countby:status}`),
+never a `$` path; counting is exact-match, so fold synonyms through `lookups` first.
+`countby`/`groupby` fail naming the item when the path is missing; `sum` lets a missing value add
+nothing; `count` also counts an object's keys.
+
+`{value|country[:field]}` (VP-6) resolves a country name from the bundled table — English or
+Arabic, an alias, part of a compound (`UK - Bedfordshire Police`), or a typo of six letters or
+more (`tajikstan`) — to `{iso3, iso2, name, nameAr, method}` or `null`; with a `field`, just that
+field (`{input.country|country:iso2}` → `DE`). `method` is `exact`, `part` or `closest`. A name
+that resolves to nothing (UNODC) stays `null`: the workflow decides, the template never guesses.
+`flag://<iso2>` is a URL scheme the PowerPoint Report's `images` accepts: the bundled flag PNG,
+no network.
+
+## Categories (15)
 
 | Category | Color dot | Components |
 |---|---|---|
@@ -109,14 +156,17 @@ Wave 1 control-flow semantics (XU-6):
 | LLM-Provider | teal | OpenAIChat, AnthropicChat, LiteLLM |
 | Tool | orange | HttpRequest, ApiCaller, WebSearch, CodeExec |
 | Memory | blue | VectorStore, Summarizer |
+| Knowledge | green | KnowledgeBase |
 | Router | yellow | IfElse, Switch |
 | Control | indigo | Wait, Approval, LoopOverItems |
-| Parser | cyan | JsonParser, RegexExtract |
+| Parser | cyan | JsonParser, RegexExtract, JsonTransform |
 | Agent | rose | ReActAgent, AgentLoop |
 | Format | slate | Markdown |
 | Observability | orange | Tracer, LangfuseTracer, LangsmithTracer, Guardrail, TraceLog, ErrorLog |
 | Trigger | blue | Webhook, XWSEventTrigger |
 | XWS | purple | XWSS3, XWSLambdaInvoke, XWSIAMEvaluate, XWSRelayNotify, XWSGatewayLLM, XWSDmsIntrospect, XWSApigwRegister, XWSAudit |
+| Database | blue | DatabaseQuery, SpreadsheetRead, VectorSearch |
+| Document | slate | PowerPointReport, PowerPointTemplate, PowerPointTemplateInspect, DelegationsMap |
 
 ## Component Reference
 
@@ -135,7 +185,7 @@ The tables below document every component exactly as declared in `node-registry.
 
 | id | Params | Executed by |
 |---|---|---|
-| `PromptTemplate` | `template` (textarea, default `Answer concisely:\n\n{input}`), `system` (textarea, default `You are a helpful assistant.`) | `PromptTemplateExecutor` — replaces `{input}` in the template; passes `system` downstream as metadata |
+| `PromptTemplate` | `template` (textarea, default `Answer concisely:\n\n{input}`), `system` (textarea, default `You are a helpful assistant.`), `outputSchema` (textarea, default empty) | `PromptTemplateExecutor` — renders [template variables](#template-variables) in all three; passes `system` and `outputSchema` downstream as metadata, so a schema can come from upstream data, e.g. `{nodes.inspect.fillSchema}` |
 
 ### LLM & Providers
 
@@ -146,16 +196,17 @@ The tables below document every component exactly as declared in `node-registry.
 |---|---|---|
 | `OpenAIChat` | `model` (select: gpt-4o-mini / gpt-4o / gpt-4-turbo, default gpt-4o-mini), `temperature` (number, 0.7, step 0.1), `max_tokens` (number, 512) | Executed by `ChatLikeExecutor` |
 | `AnthropicChat` | `model` (select: claude-haiku-4-5 / claude-sonnet-4-5 / claude-opus-4), `temperature` (0.7), `max_tokens` (1024) | Executed by `ChatLikeExecutor` |
-| `LiteLLM` | `model` (text, default `openai/gpt-4o-mini`), `temperature` (0.2), `apiBase` (text, default empty = use the project's `litellmBaseUrl`) | Executed by `LiteLlmExecutor`; carries 3 required `projectConfigs` (below) |
+| `LiteLLM` | `model` (text, default `openai/gpt-4o-mini`), `temperature` (0.2), `apiBase` (text, default empty = use the project's `litellmBaseUrl`), `skipSslVerify` (bool, default off — skip TLS certificate checks for an internal endpoint with a private CA) | Executed by `LiteLlmExecutor`; carries 3 required `projectConfigs` (below) |
 
 `LLM` container itself: no params; at run time it is replaced by its promoted provider child.
 
 Model resolution for chat executors: `params.model` → `runtimeConfig.litellmModel` → server
 default; temperature: `params.temperature` → `runtimeConfig.temperature` → `0.2`.
 
-Structured outputs (XU-4, Wave 2): every LLM provider accepts `outputSchema` (JSON Schema),
-`strictSchema` (default true) and `maxRepairAttempts` (default 1). When `outputSchema` is set,
-the request carries OpenAI-compatible `response_format.json_schema`; the response is parsed
+Structured outputs (XU-4, Wave 2): every LLM provider accepts `outputSchema` (JSON Schema; else the
+upstream Prompt's), `strictSchema` (default true) and `maxRepairAttempts` (default 1). When a schema is
+set, the request carries OpenAI-compatible `response_format.json_schema`, with `strict` true only for
+a schema strict mode accepts; the response is parsed
 (code fences and prose tolerated) and validated (full validator when `jsonschema` is installed
 in the worker, else a builtin type/required/enum/items subset). Invalid output triggers a repair
 retry whose prompt embeds the schema, the raw output and the validation errors; a still-invalid
@@ -177,9 +228,9 @@ level into `metadata.usage = {inputTokens, outputTokens, totalTokens, costEstima
 
 | id | Params | Executed by |
 |---|---|---|
-| `HttpRequest` | `method` (select GET/POST, default GET), `url` (text), `body_uses_input` (bool, true) | `HttpRequestExecutor` — URL required, else the node fails |
-| `ApiCaller` | `method` (select GET/POST/PUT/PATCH/DELETE, default GET), `url` (text) | `ApiCallerExecutor` (alias `ApiCall`) — URL required |
-| `WebSearch` | `top_k` (number, 3) | DuckDuckGo Lite search via HTTP; query from node params/upstream input, passthrough fallback on failure |
+| `HttpRequest` | `method` (GET/POST/PUT/PATCH/DELETE, default GET), `url`, `body_uses_input` (bool, true), `headers`, `body`, `responseType` (`text`/`json`) | `HttpRequestExecutor` — as ApiCaller; with no `body`, `body_uses_input` sends the upstream value (JSON when structured) on non-GET methods |
+| `ApiCaller` | `method` (GET/POST/PUT/PATCH/DELETE), `url`, `query` (JSON object), `headers` (JSON object), `body`, `responseType` (`text`/`json`/`full`); node policy `timeoutS` (request timeout, default 30 s) and `retry` | `ApiCallerExecutor` (alias `ApiCall`) — **generic: calls any HTTP API, nothing API-specific.** `query` is URL-encoded and merged into the URL (lists repeat the key); secrets resolve in `headers`, `query`, `body`, and secret query values show as `***` in metadata and errors; a JSON body is sent as a form when `Content-Type` is `application/x-www-form-urlencoded`; `full` returns `{status, ok, headers, body}` without failing on 4xx/5xx. Otherwise non-2xx raises `HttpStatusError` (retried only for 408/425/429/5xx). See the [guide's recipes](../guides/persona-workflows.md#calling-any-api-with-the-api-caller) (XP-4, XP-16) |
+| `WebSearch` | `query` (template), `topK` (1–50, default 5; `top_k` also read), `provider` (auto/searxng/duckduckgo), `baseUrl`, `categories`, `engines`, `language`, `timeRange`, `safeSearch`, `onEmpty` (pass/fail), `output` (text/json) | `WebSearchExecutor` — SearXNG through its JSON API when an instance is configured (`baseUrl`, else the project's `searxngBaseUrl`, else the stack's `SEARXNG_BASE_URL`), otherwise DuckDuckGo Lite. `text` is a numbered list citing URLs; `json` is `{query, provider, count, results: [{title, url, snippet, engine, score, publishedDate, imageUrl}], answers, suggestions, unresponsiveEngines}`. A failed request, or no results because every engine failed, fails the node. See the [guide](../guides/documents-data-search.md#web-search-with-searxng) |
 | `CodeExec` | `code` (textarea, default `return input.toUpperCase();`) | Passthrough today (sandbox pending) |
 
 ### XWS
@@ -240,8 +291,14 @@ instead of the run's `user_input`, so multiple entry points on one graph do not 
 
 | id | Params | Notes |
 |---|---|---|
-| `VectorStore` | `collection` (text, `docs`), `top_k` (number, 3), `query` (text, "") | Aux node; attach to the LLM `memory` slot. Passes input through, echoing `collection`/`top_k`/`query` in metadata |
+| `VectorStore` | `collection` (text, `docs`), `top_k` (number, 3), `query` (text, "") | **partial** — aux placeholder for the LLM `memory` slot; config edges are dropped at run time, so it has no effect. Use `KnowledgeBase` |
 | `Summarizer` | `max_chars` (number, 200) | Transform (passthrough semantics today) |
+
+### Knowledge
+
+| id | Params | Executed by |
+|---|---|---|
+| `KnowledgeBase` | `collection` (default `default`), `query` (template, default `{input}`), `topK` (1–20, default 4; number or template), `minScore` (default 0; number or template), `onEmpty` (`pass`/`fail`), `output` (`text`/`json`) | `KnowledgeBaseExecutor` — BM25-ranks the project's documents in `collection` (uploaded on the Knowledge tab). `text` outputs cited passages: `[1] <doc> (passage n)\n<text>`; `json` outputs `{query, collection, count, results: [{docId, docName, chunkIndex, passage, score, text}]}` (XP-17). `metadata.knowledge.results` lists doc, passage and score. Needs a run that belongs to a project. Its own category, so it cannot be wired to the LLM memory slot, where it would be inert (XP-6) |
 
 ### Control
 
@@ -249,7 +306,7 @@ instead of the run's `user_input`, so multiple entry points on one graph do not 
 |---|---|---|
 | `Wait` | `seconds` (number, 1) | Durable Temporal timer in the workflow (`workflow.sleep`), not the generic activity |
 | `Approval` | `summary` (textarea), `signalTimeoutS` (number, 259200), `notifyChannel` (text, `console`), `notifyDeepLink` (text) | `ApprovalExecutor` + Temporal signal parking (XU-5) — see below |
-| `SchemaValidate` | `schema` (textarea, inline JSON Schema), `outputSchema` (text, named schema) | `SchemaValidateExecutor` — deterministic, no LLM; raises on any violation |
+| `SchemaValidate` | `schema` (textarea: JSON Schema as JSON text, or an object in imported JSON), `outputSchema` (text, named schema) | `SchemaValidateExecutor` — deterministic, no LLM; raises on any violation; schema text that is not valid JSON fails with its line and column (XP-3) |
 | `Codegen` | `template` (text, `fastapi-arc1@1.4.0`) | `CodegenExecutor` — deterministic FastAPI stub generation; returns `{codeBundleRef, files, hash, template}` |
 | `SubWorkflow` | `workflowId` (text) / `workflow` (text), `runtimeConfig` (textarea, JSON object) | Workers layer `SubWorkflowExecutor` seam — child Temporal workflow; see below |
 | `LoopOverItems` | `batchSize` (number, 1) | Planned (Wave 6 items work) |
@@ -315,6 +372,7 @@ carries `{"apigen": "generate|validate|deploy"}` (same ids as the SubWorkflow re
 |---|---|
 | `JsonParser` | `extract_path` (text, "") |
 | `RegexExtract` | `pattern` (text, `\d+`), `flags` (text, `i`) |
+| `JsonTransform` | `template` (JSON with placeholders), `lookups` (JSON object of tables) — **working**, `JsonTransformExecutor`: outside a JSON string a placeholder becomes a JSON literal, inside one it is escaped; the value is the parsed object. Invalid output fails with the position and an excerpt (XP-5) |
 
 ### Agent
 
@@ -364,6 +422,23 @@ Note: actual Langfuse span creation happens in the worker (`apps/workers/app/tra
 the `LANGFUSE_*` environment keys are configured; the node contributes config metadata to the
 run (see [Observability](../observability.md#tracing-langfuse)).
 
+### Database
+
+| id | Params | Executed by | Notes |
+|---|---|---|---|
+| `DatabaseQuery` | `operation` (query/schema/list_tables), `sql` (template), `parameters` (JSON array bound to `$1`, `$2`, ...), `readOnly` (bool, default true), `maxRows` (default 1000), `timeoutS` (default 30), `resultFormat` (json/records/text), `schemaFilter` (`users`, `public.*`, `user%`), `connection` (DSN or `{config.<name>}` for another database) | `DatabaseQueryExecutor` | PostgreSQL, from the project's `databaseUrl`; a project without one gets an error. Reads run in a read-only transaction. Schema output reports column kinds (scalar/vector/json), primary and foreign keys. See the [guide](../guides/documents-data-search.md#reading-a-database) |
+| `SpreadsheetRead` | `source` (project/upstream/base64), `fileId` (file, `.xlsx`), `sheet` (name or index), `headerRow` (auto/none), `synonyms` (JSON: field → header labels, Arabic or English), `columns` (JSON array of field keys), `maxRows` (default 300), `output` (json/text) | `SpreadsheetReadExecutor` | An Excel workbook as records keyed by their **sheet row number** (`{sheet, headerRow, columns, records: [{row, …fields}], rowCount}`). The header is found **by label** — two or more `synonyms` fields in one row — never by position, so columns can move between versions of the sheet. Dates become ISO-8601, times `HH:MM`, "غير محدد"/`tbd`/`-` become null; the list stops at the first row with no value. More rows than `maxRows` fails (never truncated). Through the `load_file` seam on both paths |
+| `VectorSearch` | `table`, `query` (template), `topK`, `metric` (cosine/euclidean/dot), `filter` (JSON, matched against `metadataColumn`), `returnColumns`, `embeddingColumn`, `metadataColumn`, `minScore`, `output` (json/text) | `VectorSearchExecutor` | Similarity search over a pgvector table. A higher score is closer, whatever the metric; `minScore` 0 means no filter. Identifiers are validated and quoted |
+
+### Document
+
+| id | Params | Executed by | Notes |
+|---|---|---|---|
+| `PowerPointReport` | `mode` (generate/fill_template/hybrid), `templateSource` (none/upstream/project/url/base64), `templateId` (file), `templateUrl`, `templateBase64`, `data`, `images`, `placeholderMap`, `onMissing` (fail/keep/blank), `title`, `subtitle`, `slides`, `theme`, `includeSummarySlide`, `summaryTitle`, `fileName`, `output` (url/base64/metadata) | `PowerPointReportExecutor` | Generates a deck or fills a template, keeping its look. `url` stores the deck in the project and returns a download link. Returns `filled`, `unfilled`, `unusedKeys`, `warnings`; a fill that changed nothing fails. See the [guide](../guides/documents-data-search.md#filling-a-powerpoint-template) |
+| `PowerPointTemplate` | `templateSource` (project/url/base64), `templateId` (file), `templateUrl`, `templateBase64` | `PowerPointTemplateExecutor` | Selects a template once; Inspect and Report read it from here |
+| `PowerPointTemplateInspect` | `templateSource` (upstream/project/url/base64), `templateId`, `templateUrl`, `templateBase64`, `fields` (auto/tags/shapes/all), `maxSlides`, `output` (json/text) | `PowerPointTemplateInspectExecutor` | Lists every `{{tag}}`, text box and table with sample text (`fields`, `text`), and `fillSchema`, the JSON Schema of the data that fills them |
+| `DelegationsMap` | `title` (template), `data` (template → `[{iso3, label, colour, detail[]}]`), `shade` (template → `{iso3: score}`), `classes` (JSON `[upper, label, range, fill]`), `unplaced` (template → `[{name, note}]`), `caption` (template), `mixedColour`, `fileName`, `output` (url/base64) | `DelegationsMapExecutor` | Report rows pinned on a **self-contained web page**: bundled Natural Earth 1:110m borders projected to Web Mercator SVG, one pin per country carrying the rows' labels (ranges collapse: `4-6,9`), a click opens each row's detail, pan/zoom/keyboard/PageUp-Down, Arabic RTL. Shaded by `shade` in `classes` (INFORM's five by default); no `shade` builds unshaded with the reason in the caption. A row the map cannot place is listed off the map, never guessed. Everything the rows carry is untrusted text: JSON payload block, `</` escaped, `textContent` only. Returns the file `url` (view/download on the Run page) plus `placed`/`unplaced`/`pins` |
+
 ## Extending the Catalog
 
 Adding a new end-to-end node touches three places:
@@ -373,8 +448,8 @@ Adding a new end-to-end node touches three places:
    `backendActivity: "xflows.execute_node"`).
 2. **Backend executor** class in `packages/xflows-engine/xflows_engine/executors/` and
    registration in `xflows_engine/factory.py` (`create_default_registry`).
-3. **Tests** in `packages/xflows-engine/tests/test_engine.py` (both apps share the engine;
-   the app-level smoke tests in `apps/api/tests` and `apps/workers/tests` only verify that
-   the shared package imports and dispatches from each app's environment).
+3. **Tests** in `packages/xflows-engine/tests/`, against real files or a real service where you
+   can. A node is `working` only after a real run through the worker: its seam there is separate code
+   from the fake a unit test injects.
 
 Full walkthrough with code: [Generic nodes backend](../architecture/generic-nodes-backend.md#how-to-add-a-new-node-type).

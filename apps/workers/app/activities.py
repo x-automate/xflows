@@ -5,9 +5,17 @@ from typing import Any
 import httpx
 from prometheus_client import Counter, Histogram
 from temporalio import activity
+from temporalio.exceptions import ApplicationError
 
 from xflows_engine import create_default_registry
-from xflows_engine.context import NodeExecutionContext, scoped_runtime_config
+from xflows_engine.context import (
+    LoadFileCallable,
+    NodeExecutionContext,
+    SaveFileCallable,
+    scoped_runtime_config,
+)
+from xflows_engine.errors import is_retryable
+from xflows_engine.presentations import PresentationService
 
 from .config import settings
 from .provider_router import LiteLLMRouter
@@ -192,6 +200,7 @@ async def execute_node(
             **options,
         )
 
+    presentations = _presentation_service(run_id)
     context = NodeExecutionContext(
         run_id=run_id,
         trace_id=trace_id,
@@ -200,6 +209,13 @@ async def execute_node(
         http_request=_http_request,
         runtime_config=node_config,
         xws_client=_build_xws_client(run_id),
+        knowledge_search=_knowledge_search_for(run_id),
+        database_query=_datasource_seam(run_id, "database/query", "database query", node_config),
+        vector_search=_datasource_seam(run_id, "vector/search", "vector search", node_config),
+        generate_presentation=presentations.generate,
+        inspect_presentation=presentations.inspect,
+        load_file=_project_file_loader(run_id),
+        save_file=_run_output_saver(run_id),
     )
 
     trace_ctx = TracingContext(trace_id=trace_id, run_id=run_id)
@@ -239,12 +255,152 @@ async def execute_node(
                 payload={"error": str(error), "attempt": attempt},
                 trace_id=trace_id,
             )
+            if not is_retryable(error):
+                # XP-15: tell Temporal not to retry a failure that cannot change.
+                raise ApplicationError(
+                    str(error) or type(error).__name__,
+                    type=type(error).__name__,
+                    non_retryable=True,
+                ) from error
             raise
 
 
-async def _http_request(method: str, url: str) -> str:
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        response = await client.request(method, url)
+def _knowledge_search_for(run_id: str):
+    """Knowledge base seam (XP-6): search the run's project through the API.
+
+    The API owns the documents; the internal endpoint scopes the search to
+    the run's project, so a worker never names a project itself.
+    """
+
+    async def knowledge_search(request: dict[str, Any]) -> list[dict[str, Any]]:
+        headers = {"Content-Type": "application/json"}
+        if settings.internal_api_token:
+            headers["x-internal-token"] = settings.internal_api_token
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            response = await client.post(
+                f"{settings.api_base_url}/internal/runs/{run_id}/knowledge/search",
+                headers=headers,
+                json=request,
+            )
+        if response.status_code != 200:
+            raise RuntimeError(
+                f"knowledge search returned HTTP {response.status_code}: {response.text[:200]}"
+            )
+        results = response.json()
+        return results if isinstance(results, list) else []
+
+    return knowledge_search
+
+
+def _internal_headers() -> dict[str, str]:
+    headers = {"Content-Type": "application/json"}
+    if settings.internal_api_token:
+        headers["x-internal-token"] = settings.internal_api_token
+    return headers
+
+
+def _datasource_error(what: str, response: httpx.Response) -> Exception:
+    """422 means bad SQL or config, which a retry cannot fix."""
+    try:
+        detail = response.json().get("detail") or response.text
+    except ValueError:
+        detail = response.text
+    if response.status_code == 422:
+        return ValueError(str(detail))
+    return RuntimeError(f"{what} returned HTTP {response.status_code}: {str(detail)[:300]}")
+
+
+def _datasource_seam(run_id: str, path: str, what: str, node_config: dict[str, Any]):
+    """Call the API's data source endpoint with this node's resolved config."""
+
+    async def seam(request: dict[str, Any]) -> dict[str, Any]:
+        timeout = float(request.get("timeoutS") or 30) + 15.0
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            response = await client.post(
+                f"{settings.api_base_url}/internal/runs/{run_id}/{path}",
+                headers=_internal_headers(),
+                json={**request, "runtimeConfig": node_config},
+            )
+        if response.status_code != 200:
+            raise _datasource_error(what, response)
+        return response.json()
+
+    return seam
+
+
+# Temporal rejects payloads over 2 MB, and base64 adds a third.
+_INLINE_OUTPUT_LIMIT_BYTES = 1_000_000
+
+
+def _project_file_loader(run_id: str) -> LoadFileCallable:
+    """A project file's bytes through the internal endpoint; files live in the API."""
+
+    async def load_file(file_id: str) -> bytes:
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            response = await client.get(
+                f"{settings.api_base_url}/internal/runs/{run_id}/files/{file_id}",
+                headers=_internal_headers(),
+            )
+        if response.status_code in (404, 409):
+            raise ValueError(f"File {file_id} is not available to this run; select the file again")
+        if response.status_code != 200:
+            raise RuntimeError(f"fetching file {file_id} returned HTTP {response.status_code}")
+        return response.content
+
+    return load_file
+
+
+def _run_output_saver(run_id: str) -> SaveFileCallable:
+    """Store a file a run produced, through the internal endpoint."""
+
+    async def save_file(name: str, content: bytes, content_type: str) -> dict[str, Any]:
+        headers = {**_internal_headers(), "Content-Type": content_type}
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            response = await client.post(
+                f"{settings.api_base_url}/internal/runs/{run_id}/files",
+                params={"name": name},
+                headers=headers,
+                content=content,
+            )
+        if response.status_code == 409:
+            raise ValueError("output url stores the file in the project, and this run has none; use output base64")
+        if response.status_code == 413:
+            raise ValueError(response.json().get("detail", "the file is too large to store"))
+        if response.status_code != 200:
+            raise RuntimeError(f"storing the file returned HTTP {response.status_code}: {response.text[:200]}")
+        return response.json()
+
+    return save_file
+
+
+def _presentation_service(run_id: str) -> PresentationService:
+    """Render here, in the worker; files live in the API and travel by id, not in payloads."""
+    return PresentationService(
+        load_file=_project_file_loader(run_id),
+        save_file=_run_output_saver(run_id),
+        inline_limit_bytes=_INLINE_OUTPUT_LIMIT_BYTES,
+    )
+
+
+async def _http_request(
+    method: str,
+    url: str,
+    headers: dict[str, str] | None = None,
+    body: str | None = None,
+    timeout: float | None = None,
+    full: bool = False,
+) -> str | dict[str, Any]:
+    """The engine's HTTP seam. ``full`` returns status, headers and text and
+    does not raise on 4xx/5xx (API Caller ``responseType: full``)."""
+    async with httpx.AsyncClient(timeout=timeout or 30.0) as client:
+        response = await client.request(
+            method,
+            url,
+            headers=headers,
+            content=body.encode("utf-8") if body is not None else None,
+        )
+        if full:
+            return {"status": response.status_code, "headers": dict(response.headers), "text": response.text}
         response.raise_for_status()
         return response.text
 

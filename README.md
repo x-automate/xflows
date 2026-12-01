@@ -39,9 +39,8 @@ reference while production apps are scaffolded.
 
 The workflow engine now uses a registry-based backend and a JSON-driven frontend catalog.
 
-- Backend node dispatch:
-  - `apps/api/app/nodes`
-  - `apps/workers/app/nodes`
+- Backend node dispatch (one engine, used by the API and the workers):
+  - `packages/xflows-engine/xflows_engine`
 - Frontend node catalog:
   - `packages/xflows-catalog/node-registry.json`
 

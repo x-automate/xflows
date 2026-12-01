@@ -2,10 +2,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://xflows.dev/schemas/workflow.schema.json",
   "title": "XFlows Workflow",
+  "description": "A workflow document as the editor exports it, the Import/Export tab edits it and POST /workflows accepts it.",
   "type": "object",
-  "required": ["id", "name", "version", "status", "nodes", "edges", "createdAt", "updatedAt"],
+  "required": ["id", "name", "nodes", "edges"],
   "additionalProperties": false,
   "properties": {
+    "$schema": {
+      "type": "string"
+    },
     "id": {
       "type": "string",
       "pattern": "^[a-zA-Z0-9_-]{3,64}$"
@@ -16,7 +20,7 @@
       "maxLength": 120
     },
     "description": {
-      "type": "string",
+      "type": ["string", "null"],
       "maxLength": 2000
     },
     "version": {
@@ -26,6 +30,9 @@
     "status": {
       "type": "string",
       "enum": ["draft", "published", "archived"]
+    },
+    "durable": {
+      "type": "boolean"
     },
     "nodes": {
       "type": "array",
@@ -56,7 +63,7 @@
   "$defs": {
     "node": {
       "type": "object",
-      "required": ["id", "componentId", "x", "y", "params"],
+      "required": ["id", "componentId", "params"],
       "additionalProperties": false,
       "properties": {
         "id": {
@@ -68,14 +75,32 @@
           "minLength": 1
         },
         "x": {
-          "type": "number"
+          "type": ["number", "null"],
+          "description": "Canvas position. Providers nested in a container have none."
         },
         "y": {
-          "type": "number"
+          "type": ["number", "null"]
+        },
+        "parent": {
+          "type": ["string", "null"],
+          "description": "Container node id for a nested provider (e.g. a LiteLLM inside an LLM)."
         },
         "params": {
           "type": "object",
           "additionalProperties": true
+        },
+        "retry": {
+          "type": ["object", "null"],
+          "description": "Retry policy, e.g. {\"attempts\": 3}.",
+          "additionalProperties": true
+        },
+        "timeoutS": {
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "onError": {
+          "type": ["string", "null"],
+          "description": "\"continue\" passes the input on when the node fails and has no error edge."
         }
       }
     },
@@ -86,13 +111,26 @@
       "properties": {
         "id": {
           "type": "string",
-          "pattern": "^[a-zA-Z0-9_-]{3,64}$"
+          "pattern": "^[a-zA-Z0-9_-]{1,64}$"
         },
         "source": {
           "type": "string"
         },
         "target": {
           "type": "string"
+        },
+        "kind": {
+          "type": ["string", "null"],
+          "enum": ["data", "error", "config", null],
+          "description": "data (default), error (taken when the source fails) or config (attaches to a container slot)."
+        },
+        "slot": {
+          "type": ["string", "null"],
+          "description": "Container slot for a config edge: tracer, memory or tools."
+        },
+        "when": {
+          "type": ["string", "null"],
+          "description": "Predicate evaluated on the source payload, e.g. route == 'refund'."
         }
       }
     }

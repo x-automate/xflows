@@ -21,7 +21,7 @@ to any section below.
 | | [Observability & evaluation](architecture/observability-evaluation.md) — trace model, metrics, SLOs |
 | **Features** | [Feature map & user journeys](features/overview.md) |
 | | [Workflow editor](features/workflow-editor.md) — canvas, nodes, edges, containers, undo/redo, validation |
-| | [Node catalog](features/node-catalog.md) — all 42 components, params, config slots |
+| | [Node catalog](features/node-catalog.md) — all 51 components, params, config slots, template variables |
 | | [Projects, configs & triggers](features/projects-configs-triggers.md) — dashboard, Configs tab, Trigger tab |
 | | [Runs](features/runs.md) — test runs, run history, live view, event streaming |
 | | [Navigation redesign](features/navigation-redesign.md) — *proposal*: restructuring the tab hierarchy |
@@ -36,6 +36,10 @@ to any section below.
 | | [Deploy on a single VM](runbooks/deploy-single-vm.md) — step-by-step runbook |
 | | [Observability](observability.md) — metrics, alert rules, Langfuse traces, SLOs |
 | | [Local development](guides/development.md) — running each app, tests, eval harness |
+| **Guides** | [Persona workflows](guides/persona-workflows.md) — run a chat system's personas on XFlows: main workflow, gauge workflow, publish, call with `?wait=` |
+| | [Documents, data and web search](guides/documents-data-search.md) — fill PowerPoint templates, read databases and knowledge bases, search with SearXNG |
+| **Backlog** | [Persona workflows backlog](backlog/persona-workflows.md) — stories XP-1…XP-20 with acceptance criteria and test cases |
+| | [VIP Protection persona backlog](backlog/vip-protection-persona.md) — replicating sharedchat's VIP Protection Agent: pre-mission brief, participants report, delegations map, INFORM gauge, missing nodes VP-1…VP-13 |
 
 ## What XFlows Does
 

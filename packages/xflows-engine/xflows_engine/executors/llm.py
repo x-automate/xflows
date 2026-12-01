@@ -31,6 +31,12 @@ def _chat_options(params: dict[str, Any]) -> dict[str, Any]:
     return options
 
 
+def _truthy(value: Any) -> bool:
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "true", "yes", "on"}
+    return bool(value)
+
+
 # Catalog defaults the web editor used to persist into every LiteLLM node as
 # soon as any of its params was edited. A node still carrying one of these was
 # never customised, so the project's configured LiteLLM endpoint/model
@@ -56,11 +62,41 @@ def _litellm_override(
     return value
 
 
+def _is_strict_compatible(schema: Any) -> bool:
+    """Whether OpenAI-style strict mode accepts this schema.
+
+    Strict mode rejects with HTTP 400 any object that does not list every
+    property as required and set ``additionalProperties: false``, and any array
+    without ``items``.
+    """
+    if isinstance(schema, list):
+        return all(_is_strict_compatible(item) for item in schema)
+    if not isinstance(schema, dict):
+        return True
+    if schema.get("type") == "object" or "properties" in schema:
+        properties = schema.get("properties")
+        if not isinstance(properties, dict) or schema.get("additionalProperties") is not False:
+            return False
+        if set(schema.get("required") or []) != set(properties):
+            return False
+    if schema.get("type") == "array" and "items" not in schema:
+        return False
+    return all(_is_strict_compatible(value) for value in schema.values() if isinstance(value, (dict, list)))
+
+
 def _response_format(schema: dict[str, Any]) -> dict[str, Any]:
+    # A schema strict mode would reject still guides the model when sent
+    # non-strict; the output is validated here either way.
     return {
         "type": "json_schema",
-        "json_schema": {"name": "output", "strict": True, "schema": schema},
+        "json_schema": {"name": "output", "strict": _is_strict_compatible(schema), "schema": schema},
     }
+
+
+def _truncation_hint(response: dict[str, Any]) -> str:
+    if response.get("finishReason") == "length":
+        return " The response was cut off at max_tokens; raise max_tokens on the LLM node."
+    return ""
 
 
 def _is_strict(params: dict[str, Any]) -> bool:
@@ -83,9 +119,12 @@ async def _chat_with_schema(
     model_hint: str | None,
     temperature: float,
     extra_options: dict[str, Any] | None = None,
+    upstream_schema: Any = None,
 ) -> tuple[Any, dict[str, Any]]:
     options = {**_chat_options(params), **(extra_options or {})}
     schema_raw = params.get("outputSchema")
+    if schema_raw is None or str(schema_raw).strip() == "":
+        schema_raw = upstream_schema
     schema = parse_schema(schema_raw) if schema_raw is not None and str(schema_raw).strip() != "" else None
     if schema is not None:
         options["response_format"] = _response_format(schema)
@@ -104,6 +143,7 @@ async def _chat_with_schema(
     max_repair = _repair_attempts(params)
 
     raw = str(content)
+    response = first
     parsed, parse_error = parse_json_output(raw)
     errors = [f"invalid JSON: {parse_error}"] if parse_error else validate_against_schema(parsed, schema)
     repair_attempts = 0
@@ -127,6 +167,7 @@ async def _chat_with_schema(
         return content, metadata
     raise ValueError(
         f"LLM output failed schema validation after {repair_attempts} repair attempt(s): {errors[0]}"
+        f"{_truncation_hint(response)}"
     )
 
 
@@ -156,7 +197,8 @@ class ChatLikeExecutor(BaseNodeExecutor):
             input_payload.get("system") if isinstance(input_payload.get("system"), str) else None
         )
         value, metadata = await _chat_with_schema(
-            context, params, prompt, system_prompt, model_hint, temperature
+            context, params, prompt, system_prompt, model_hint, temperature,
+            upstream_schema=input_payload.get("outputSchema"),
         )
         return NodeExecutionResult(value=value, metadata=metadata)
 
@@ -192,8 +234,15 @@ class LiteLlmExecutor(BaseNodeExecutor):
         api_key = params.get("apiKey")
         if isinstance(api_key, str) and api_key.strip():
             extra_options["api_key"] = api_key.strip()
+        # Opt-in for internal LiteLLM endpoints behind a private CA (e.g. staging
+        # OpenShift routes). Only sent when on, so other llm_chat seams are unaffected.
+        if _truthy(params.get("skipSslVerify")):
+            extra_options["verify_ssl"] = False
         value, metadata = await _chat_with_schema(
-            context, params, prompt, system_prompt, model_hint, temperature, extra_options
+            context, params, prompt, system_prompt, model_hint, temperature, extra_options,
+            upstream_schema=input_payload.get("outputSchema"),
         )
         metadata["apiBase"] = api_base or runtime_config.get("litellmBaseUrl")
+        if "verify_ssl" in extra_options:
+            metadata["sslVerify"] = False
         return NodeExecutionResult(value=value, metadata=metadata)

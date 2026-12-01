@@ -1,0 +1,37 @@
+{
+  "$schema": "../../workflow.schema.json",
+  "id": "wf_text2sql_db",
+  "name": "Text-to-SQL: answer a question from the database",
+  "description": "Takes a natural-language question, reads the database schema, has an LLM write one read-only SELECT, runs it in a read-only transaction, and answers from the rows. Set databaseUrl on the Configs tab; narrow schemaFilter on a large database so the prompt stays small.",
+  "version": 1,
+  "status": "draft",
+  "nodes": [
+    { "id": "inp_q", "componentId": "Input", "x": 40, "y": 200, "params": {} },
+    { "id": "db_schema", "componentId": "DatabaseQuery", "x": 240, "y": 80, "params": { "operation": "schema", "resultFormat": "text", "schemaFilter": "" }, "timeoutS": 30 },
+    { "id": "prm_sql", "componentId": "PromptTemplate", "x": 480, "y": 200, "params": {
+        "system": "You are a careful SQL assistant for PostgreSQL. Given a schema and a question, write a single read-only SELECT that answers it. Never write INSERT, UPDATE or DELETE. Use only tables and columns in the schema, qualified as shown. Use pgvector operators only when the question targets a vector column.",
+        "template": "Schema (table: column type, PK = primary key, -> = foreign key):\n{nodes.db_schema}\n\nQuestion:\n{nodes.inp_q}",
+        "outputSchema": "{\"type\":\"object\",\"properties\":{\"sql\":{\"type\":\"string\"}},\"required\":[\"sql\"],\"additionalProperties\":false}"
+      } },
+    { "id": "llm_sql", "componentId": "LLM", "x": 720, "y": 200, "params": { "temperature": 0.1, "max_tokens": 800 }, "timeoutS": 60 },
+    { "id": "db_run", "componentId": "DatabaseQuery", "x": 960, "y": 200, "params": { "operation": "query", "sql": "{nodes.llm_sql.sql}", "readOnly": true, "maxRows": 200, "resultFormat": "records" }, "timeoutS": 30 },
+    { "id": "prm_answer", "componentId": "PromptTemplate", "x": 1200, "y": 200, "params": {
+        "system": "You are a helpful analyst. Answer the question from the query results only. Be concise and state how many rows you used. If the results are truncated, say so.",
+        "template": "Question:\n{nodes.inp_q}\n\nQuery results (JSON):\n{nodes.db_run}\n\nAnswer:"
+      } },
+    { "id": "llm_answer", "componentId": "LLM", "x": 1440, "y": 200, "params": { "temperature": 0.2, "max_tokens": 800 }, "timeoutS": 60 },
+    { "id": "out", "componentId": "Output", "x": 1680, "y": 200, "params": {} }
+  ],
+  "edges": [
+    { "id": "e_inp_schema", "source": "inp_q", "target": "db_schema", "kind": "data" },
+    { "id": "e_inp_prm", "source": "inp_q", "target": "prm_sql", "kind": "data" },
+    { "id": "e_schema_prm", "source": "db_schema", "target": "prm_sql", "kind": "data" },
+    { "id": "e_prm_llm", "source": "prm_sql", "target": "llm_sql", "kind": "data" },
+    { "id": "e_llm_run", "source": "llm_sql", "target": "db_run", "kind": "data" },
+    { "id": "e_inp_prm2", "source": "inp_q", "target": "prm_answer", "kind": "data" },
+    { "id": "e_run_prm2", "source": "db_run", "target": "prm_answer", "kind": "data" },
+    { "id": "e_prm2_llm", "source": "prm_answer", "target": "llm_answer", "kind": "data" },
+    { "id": "e_llm_out", "source": "llm_answer", "target": "out", "kind": "data" }
+  ],
+  "metadata": { "persona": "text2sql", "kind": "main" }
+}

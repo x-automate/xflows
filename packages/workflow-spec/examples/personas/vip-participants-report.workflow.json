@@ -1,0 +1,465 @@
+{
+  "$schema": "https://xflows.dev/schemas/workflow.schema.json",
+  "id": "wf_vip_participants_report",
+  "name": "vip-participants-report",
+  "description": "Reference workflow: the VIP Protection participants report (كشف الوفود المشاركة). Select the attendance workbook on Sheet and the department's template on Template once. Input: the user's request (which delegations, their statuses, officers, an as-of line, notes). The LLM only selects and shapes the rows; Check rows guards its statuses and summary buckets, Group/Counts count the summary deterministically, Build lays out both slides and Report fills the template (13 rows per page, numbering continued). Any failure goes through Error Log to a status:error result.",
+  "nodes": [
+    {
+      "id": "inp",
+      "componentId": "Input",
+      "x": 0,
+      "y": 260,
+      "params": {}
+    },
+    {
+      "id": "sheet",
+      "componentId": "SpreadsheetRead",
+      "x": 200,
+      "y": 140,
+      "params": {
+        "source": "project",
+        "fileId": "",
+        "fileName": "attendant-data-reference.xlsx",
+        "sheet": "",
+        "headerRow": "auto",
+        "synonyms": "{\n  \"country\": [\n    \"country\",\n    \"الدولة\"\n  ],\n  \"nameEn\": [\n    \"name\",\n    \"guest name\",\n    \"name (english)\"\n  ],\n  \"nameAr\": [\n    \"الاسم\",\n    \"اسم الضيف\",\n    \"الاسم بالعربي\"\n  ],\n  \"positionAr\": [\n    \"المنصب\"\n  ],\n  \"positionEn\": [\n    \"position\"\n  ],\n  \"category\": [\n    \"الفئة\",\n    \"category (ar)\"\n  ],\n  \"level\": [\n    \"rank\",\n    \"level\",\n    \"المستوى\"\n  ],\n  \"agency\": [\n    \"guest responsible party\",\n    \"responsible party\",\n    \"الجهة\"\n  ],\n  \"hotelName\": [\n    \"اسم الفندق\"\n  ],\n  \"hotelInfo\": [\n    \"hotel information\",\n    \"hotel\",\n    \"مقر الإقامة\"\n  ],\n  \"arrivalDate\": [\n    \"تاريخ الوصول\",\n    \"arrival date\"\n  ],\n  \"arrivalTime\": [\n    \"التوقيت\",\n    \"الوقت\",\n    \"time\"\n  ],\n  \"departureDate\": [\n    \"تاريخ المغادرة\",\n    \"departure date\"\n  ],\n  \"officer\": [\n    \"الضابط المسؤول\",\n    \"officer in charge\",\n    \"الضابط المرافق\"\n  ],\n  \"status\": [\n    \"الحالة\",\n    \"status\"\n  ]\n}",
+        "columns": "",
+        "maxRows": 300,
+        "output": "json"
+      },
+      "retry": {
+        "attempts": 1,
+        "backoffMs": 0
+      },
+      "timeoutS": 30,
+      "onError": "fail"
+    },
+    {
+      "id": "tpl",
+      "componentId": "PowerPointTemplate",
+      "x": 200,
+      "y": 20,
+      "params": {
+        "templateSource": "project",
+        "templateId": "",
+        "templateName": "participants-template.pptx",
+        "templateUrl": "",
+        "templateBase64": ""
+      },
+      "retry": {
+        "attempts": 3,
+        "backoffMs": 1000
+      },
+      "timeoutS": 120,
+      "onError": "fail"
+    },
+    {
+      "id": "prm",
+      "componentId": "PromptTemplate",
+      "x": 400,
+      "y": 260,
+      "params": {
+        "system": "You are a careful protocol clerk preparing the participants list (كشف الوفود المشاركة). You copy names and positions character for character from the attendance sheet. You never invent a status, officer, date, time, name or position.",
+        "template": "Build the rows of the participants report from the ATTENDANCE SHEET, for the delegations the REQUEST selects.\n\nREQUEST (the user's words; any value it gives wins over the sheet)\n{nodes.inp}\n\nATTENDANCE SHEET (one record per delegation; \"row\" is the sheet row number; null means the sheet has no value)\n{nodes.sheet.records|json}\n\nSELECTING\n- Include only the delegations the request selects, by row number, country, name, position, hotel or category. \"All\" or \"everyone\" selects every record. Keep the sheet's order.\n- A selection that matches no record, or matches several records, goes in \"unmatched\" with a short reason, and none of its records is included. Never pick one yourself.\n- A guest the request fully describes who is not in the sheet is included with \"row\": null.\n\nEACH ROW (the keys are the slide's column headers)\n- \"الدولة\": the record's country exactly as written, spaces trimmed.\n- \"اسم الضيف\": nameEn, or nameAr when nameEn is null. If the cell lists several people (numbered or bulleted lines, or blocks separated by a blank line), keep only the first person, the head of delegation, without the list marker (\"1-\", \"•\") or trailing commas, and add an issue. If a name of two or more words is followed by a comma and a title, drop the title and add an issue. Copy every character; never translate, transliterate or correct a name.\n- \"المنصب\": the first line of positionAr, or of positionEn when positionAr is null, exactly as written.\n- \"المستوى\": the leading letter of level, upper case (\"A-speaker\" becomes \"A\").\n- \"الوصول\": arrivalDate as \"DD / MM / YYYY\", then a line break, then arrivalTime as 24-hour \"HH:MM\". The date alone when there is no time. A date that is free text is printed as written, with an issue. Read ISO dates such as \"2026-11-16T00:00:00\" as 16 / 11 / 2026.\n- \"المغادرة\": the same, from departureDate. The sheet's departure time column cannot be read, so a departure time comes only from the request.\n- \"مقر الإقامة\": the first line of hotelName, or of hotelInfo when hotelName is null.\n- \"الضابط المسؤول\": the record's officer, else the officer the request gives for this delegation, else the request's officer for all, else \"غير محدد\".\n- \"الجهة\": the record's agency (\"Dubai Police\" becomes \"شرطة دبي\"), else the request's agency for all, else \"غير محدد\".\n- \"الحالة\": the status the request gives for this delegation, else the record's status, else the request's status for all the rest. It is one of: لم يصل, وصل, غادر, أجل, ملغي (arrived = وصل, departed or left = غادر, not arrived = لم يصل, postponed = أجل, cancelled = ملغي). If no status is known, write \"\" and the report stops and names the row. Never guess a status.\n- Any other value that neither the sheet nor the request gives is \"غير محدد\". Never leave a column empty.\n- \"row\": the record's row number.\n- \"category\": the record's category copied exactly, or \"\" when it is null.\n- \"bucket\": from \"category\" by EXACT match only. رئيس, رئيس دولة, رئيس الدولة, رئيس جمهورية, president: \"president\". نائب الرئيس, نائب رئيس الدولة, vice president: \"vice_president\". رئيس وزراء, رئيس الوزراء, prime minister: \"prime_minister\". وزير, بمنصب وزير, minister: \"minister\". Anything else, including رئيس شرطة, is \"other\".\n- \"statusKey\": لم يصل is \"not_arrived\", وصل \"arrived\", غادر \"departed\", أجل \"postponed\", ملغي \"cancelled\".\n\nALSO RETURN\n- \"asOf\": the \"as of\" line the request gives (e.g. \"الموقف حتى 16 / 11 / 2026 - 10:00\"), else \"\".\n- \"notes\": the user's own notes for the summary slide, else \"\".\n- \"issues\": every data problem you met: a multi-person name cell, a trimmed title, a free-text date, or a row that looks shifted (both name columns filled while position, category and level are empty).",
+        "outputSchema": "{\"type\": \"object\", \"required\": [\"rows\", \"unmatched\", \"issues\", \"asOf\", \"notes\"], \"properties\": {\"rows\": {\"type\": \"array\", \"minItems\": 1, \"maxItems\": 260, \"items\": {\"type\": \"object\", \"required\": [\"row\", \"الدولة\", \"اسم الضيف\", \"المنصب\", \"المستوى\", \"الوصول\", \"المغادرة\", \"مقر الإقامة\", \"الضابط المسؤول\", \"الجهة\", \"الحالة\", \"category\", \"bucket\", \"statusKey\"], \"properties\": {\"row\": {\"type\": [\"integer\", \"null\"]}, \"الدولة\": {\"type\": \"string\", \"minLength\": 1}, \"اسم الضيف\": {\"type\": \"string\", \"minLength\": 1}, \"المنصب\": {\"type\": \"string\", \"minLength\": 1}, \"المستوى\": {\"type\": \"string\", \"pattern\": \"^([A-Z]|غير محدد)$\"}, \"الوصول\": {\"type\": \"string\", \"minLength\": 1}, \"المغادرة\": {\"type\": \"string\", \"minLength\": 1}, \"مقر الإقامة\": {\"type\": \"string\", \"minLength\": 1}, \"الضابط المسؤول\": {\"type\": \"string\", \"minLength\": 1}, \"الجهة\": {\"type\": \"string\", \"minLength\": 1}, \"الحالة\": {\"type\": \"string\", \"enum\": [\"لم يصل\", \"وصل\", \"غادر\", \"أجل\", \"ملغي\"]}, \"category\": {\"type\": \"string\"}, \"bucket\": {\"type\": \"string\", \"enum\": [\"president\", \"vice_president\", \"prime_minister\", \"minister\", \"other\"]}, \"statusKey\": {\"type\": \"string\", \"enum\": [\"not_arrived\", \"arrived\", \"departed\", \"postponed\", \"cancelled\"]}}, \"allOf\": [{\"if\": {\"properties\": {\"الحالة\": {\"const\": \"لم يصل\"}}, \"required\": [\"الحالة\"]}, \"then\": {\"properties\": {\"statusKey\": {\"const\": \"not_arrived\"}}}}, {\"if\": {\"properties\": {\"الحالة\": {\"const\": \"وصل\"}}, \"required\": [\"الحالة\"]}, \"then\": {\"properties\": {\"statusKey\": {\"const\": \"arrived\"}}}}, {\"if\": {\"properties\": {\"الحالة\": {\"const\": \"غادر\"}}, \"required\": [\"الحالة\"]}, \"then\": {\"properties\": {\"statusKey\": {\"const\": \"departed\"}}}}, {\"if\": {\"properties\": {\"الحالة\": {\"const\": \"أجل\"}}, \"required\": [\"الحالة\"]}, \"then\": {\"properties\": {\"statusKey\": {\"const\": \"postponed\"}}}}, {\"if\": {\"properties\": {\"الحالة\": {\"const\": \"ملغي\"}}, \"required\": [\"الحالة\"]}, \"then\": {\"properties\": {\"statusKey\": {\"const\": \"cancelled\"}}}}, {\"if\": {\"properties\": {\"bucket\": {\"const\": \"president\"}}, \"required\": [\"bucket\"]}, \"then\": {\"properties\": {\"category\": {\"enum\": [\"رئيس\", \"رئيس دولة\", \"رئيس الدولة\", \"رئيس جمهورية\", \"president\"]}}}}, {\"if\": {\"properties\": {\"bucket\": {\"const\": \"vice_president\"}}, \"required\": [\"bucket\"]}, \"then\": {\"properties\": {\"category\": {\"enum\": [\"نائب الرئيس\", \"نائب رئيس الدولة\", \"vice president\"]}}}}, {\"if\": {\"properties\": {\"bucket\": {\"const\": \"prime_minister\"}}, \"required\": [\"bucket\"]}, \"then\": {\"properties\": {\"category\": {\"enum\": [\"رئيس وزراء\", \"رئيس الوزراء\", \"prime minister\"]}}}}, {\"if\": {\"properties\": {\"bucket\": {\"const\": \"minister\"}}, \"required\": [\"bucket\"]}, \"then\": {\"properties\": {\"category\": {\"enum\": [\"وزير\", \"بمنصب وزير\", \"minister\"]}}}}, {\"if\": {\"properties\": {\"bucket\": {\"const\": \"other\"}}, \"required\": [\"bucket\"]}, \"then\": {\"properties\": {\"category\": {\"not\": {\"enum\": [\"رئيس\", \"رئيس دولة\", \"رئيس الدولة\", \"رئيس جمهورية\", \"president\", \"نائب الرئيس\", \"نائب رئيس الدولة\", \"vice president\", \"رئيس وزراء\", \"رئيس الوزراء\", \"prime minister\", \"وزير\", \"بمنصب وزير\", \"minister\"]}}}}}]}}, \"unmatched\": {\"type\": \"array\", \"items\": {\"type\": \"string\"}}, \"issues\": {\"type\": \"array\", \"items\": {\"type\": \"string\"}}, \"asOf\": {\"type\": \"string\", \"maxLength\": 120}, \"notes\": {\"type\": \"string\", \"maxLength\": 500}}}"
+      },
+      "retry": {
+        "attempts": 1,
+        "backoffMs": 0
+      },
+      "timeoutS": 30,
+      "onError": "fail"
+    },
+    {
+      "id": "llm",
+      "componentId": "LLM",
+      "x": 600,
+      "y": 260,
+      "params": {
+        "max_tokens": 16000,
+        "temperature": 0
+      },
+      "retry": {
+        "attempts": 2,
+        "backoffMs": 2000
+      },
+      "timeoutS": 300,
+      "onError": "fail"
+    },
+    {
+      "id": "llm_model",
+      "componentId": "LiteLLM",
+      "parent": "llm",
+      "params": {
+        "model": "GLM-5.3-Flash",
+        "apiBase": "",
+        "max_tokens": 16000,
+        "temperature": 0,
+        "outputSchema": "",
+        "strictSchema": true,
+        "skipSslVerify": true,
+        "maxRepairAttempts": 1
+      },
+      "retry": {
+        "attempts": 2,
+        "backoffMs": 2000
+      },
+      "timeoutS": 300,
+      "onError": "fail"
+    },
+    {
+      "id": "chk_rows",
+      "componentId": "SchemaValidate",
+      "x": 800,
+      "y": 260,
+      "params": {
+        "schema": "{\n  \"type\": \"object\",\n  \"required\": [\n    \"rows\",\n    \"unmatched\",\n    \"issues\",\n    \"asOf\",\n    \"notes\"\n  ],\n  \"properties\": {\n    \"rows\": {\n      \"type\": \"array\",\n      \"minItems\": 1,\n      \"maxItems\": 260,\n      \"items\": {\n        \"type\": \"object\",\n        \"required\": [\n          \"row\",\n          \"الدولة\",\n          \"اسم الضيف\",\n          \"المنصب\",\n          \"المستوى\",\n          \"الوصول\",\n          \"المغادرة\",\n          \"مقر الإقامة\",\n          \"الضابط المسؤول\",\n          \"الجهة\",\n          \"الحالة\",\n          \"category\",\n          \"bucket\",\n          \"statusKey\"\n        ],\n        \"properties\": {\n          \"row\": {\n            \"type\": [\n              \"integer\",\n              \"null\"\n            ]\n          },\n          \"الدولة\": {\n            \"type\": \"string\",\n            \"minLength\": 1\n          },\n          \"اسم الضيف\": {\n            \"type\": \"string\",\n            \"minLength\": 1\n          },\n          \"المنصب\": {\n            \"type\": \"string\",\n            \"minLength\": 1\n          },\n          \"المستوى\": {\n            \"type\": \"string\",\n            \"pattern\": \"^([A-Z]|غير محدد)$\"\n          },\n          \"الوصول\": {\n            \"type\": \"string\",\n            \"minLength\": 1\n          },\n          \"المغادرة\": {\n            \"type\": \"string\",\n            \"minLength\": 1\n          },\n          \"مقر الإقامة\": {\n            \"type\": \"string\",\n            \"minLength\": 1\n          },\n          \"الضابط المسؤول\": {\n            \"type\": \"string\",\n            \"minLength\": 1\n          },\n          \"الجهة\": {\n            \"type\": \"string\",\n            \"minLength\": 1\n          },\n          \"الحالة\": {\n            \"type\": \"string\",\n            \"enum\": [\n              \"لم يصل\",\n              \"وصل\",\n              \"غادر\",\n              \"أجل\",\n              \"ملغي\"\n            ]\n          },\n          \"category\": {\n            \"type\": \"string\"\n          },\n          \"bucket\": {\n            \"type\": \"string\",\n            \"enum\": [\n              \"president\",\n              \"vice_president\",\n              \"prime_minister\",\n              \"minister\",\n              \"other\"\n            ]\n          },\n          \"statusKey\": {\n            \"type\": \"string\",\n            \"enum\": [\n              \"not_arrived\",\n              \"arrived\",\n              \"departed\",\n              \"postponed\",\n              \"cancelled\"\n            ]\n          }\n        },\n        \"allOf\": [\n          {\n            \"if\": {\n              \"properties\": {\n                \"الحالة\": {\n                  \"const\": \"لم يصل\"\n                }\n              },\n              \"required\": [\n                \"الحالة\"\n              ]\n            },\n            \"then\": {\n              \"properties\": {\n                \"statusKey\": {\n                  \"const\": \"not_arrived\"\n                }\n              }\n            }\n          },\n          {\n            \"if\": {\n              \"properties\": {\n                \"الحالة\": {\n                  \"const\": \"وصل\"\n                }\n              },\n              \"required\": [\n                \"الحالة\"\n              ]\n            },\n            \"then\": {\n              \"properties\": {\n                \"statusKey\": {\n                  \"const\": \"arrived\"\n                }\n              }\n            }\n          },\n          {\n            \"if\": {\n              \"properties\": {\n                \"الحالة\": {\n                  \"const\": \"غادر\"\n                }\n              },\n              \"required\": [\n                \"الحالة\"\n              ]\n            },\n            \"then\": {\n              \"properties\": {\n                \"statusKey\": {\n                  \"const\": \"departed\"\n                }\n              }\n            }\n          },\n          {\n            \"if\": {\n              \"properties\": {\n                \"الحالة\": {\n                  \"const\": \"أجل\"\n                }\n              },\n              \"required\": [\n                \"الحالة\"\n              ]\n            },\n            \"then\": {\n              \"properties\": {\n                \"statusKey\": {\n                  \"const\": \"postponed\"\n                }\n              }\n            }\n          },\n          {\n            \"if\": {\n              \"properties\": {\n                \"الحالة\": {\n                  \"const\": \"ملغي\"\n                }\n              },\n              \"required\": [\n                \"الحالة\"\n              ]\n            },\n            \"then\": {\n              \"properties\": {\n                \"statusKey\": {\n                  \"const\": \"cancelled\"\n                }\n              }\n            }\n          },\n          {\n            \"if\": {\n              \"properties\": {\n                \"bucket\": {\n                  \"const\": \"president\"\n                }\n              },\n              \"required\": [\n                \"bucket\"\n              ]\n            },\n            \"then\": {\n              \"properties\": {\n                \"category\": {\n                  \"enum\": [\n                    \"رئيس\",\n                    \"رئيس دولة\",\n                    \"رئيس الدولة\",\n                    \"رئيس جمهورية\",\n                    \"president\"\n                  ]\n                }\n              }\n            }\n          },\n          {\n            \"if\": {\n              \"properties\": {\n                \"bucket\": {\n                  \"const\": \"vice_president\"\n                }\n              },\n              \"required\": [\n                \"bucket\"\n              ]\n            },\n            \"then\": {\n              \"properties\": {\n                \"category\": {\n                  \"enum\": [\n                    \"نائب الرئيس\",\n                    \"نائب رئيس الدولة\",\n                    \"vice president\"\n                  ]\n                }\n              }\n            }\n          },\n          {\n            \"if\": {\n              \"properties\": {\n                \"bucket\": {\n                  \"const\": \"prime_minister\"\n                }\n              },\n              \"required\": [\n                \"bucket\"\n              ]\n            },\n            \"then\": {\n              \"properties\": {\n                \"category\": {\n                  \"enum\": [\n                    \"رئيس وزراء\",\n                    \"رئيس الوزراء\",\n                    \"prime minister\"\n                  ]\n                }\n              }\n            }\n          },\n          {\n            \"if\": {\n              \"properties\": {\n                \"bucket\": {\n                  \"const\": \"minister\"\n                }\n              },\n              \"required\": [\n                \"bucket\"\n              ]\n            },\n            \"then\": {\n              \"properties\": {\n                \"category\": {\n                  \"enum\": [\n                    \"وزير\",\n                    \"بمنصب وزير\",\n                    \"minister\"\n                  ]\n                }\n              }\n            }\n          },\n          {\n            \"if\": {\n              \"properties\": {\n                \"bucket\": {\n                  \"const\": \"other\"\n                }\n              },\n              \"required\": [\n                \"bucket\"\n              ]\n            },\n            \"then\": {\n              \"properties\": {\n                \"category\": {\n                  \"not\": {\n                    \"enum\": [\n                      \"رئيس\",\n                      \"رئيس دولة\",\n                      \"رئيس الدولة\",\n                      \"رئيس جمهورية\",\n                      \"president\",\n                      \"نائب الرئيس\",\n                      \"نائب رئيس الدولة\",\n                      \"vice president\",\n                      \"رئيس وزراء\",\n                      \"رئيس الوزراء\",\n                      \"prime minister\",\n                      \"وزير\",\n                      \"بمنصب وزير\",\n                      \"minister\"\n                    ]\n                  }\n                }\n              }\n            }\n          }\n        ]\n      }\n    },\n    \"unmatched\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"string\"\n      }\n    },\n    \"issues\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"string\"\n      }\n    },\n    \"asOf\": {\n      \"type\": \"string\",\n      \"maxLength\": 120\n    },\n    \"notes\": {\n      \"type\": \"string\",\n      \"maxLength\": 500\n    }\n  }\n}",
+        "outputSchema": ""
+      },
+      "retry": {
+        "attempts": 1,
+        "backoffMs": 0
+      },
+      "timeoutS": 30,
+      "onError": "fail"
+    },
+    {
+      "id": "grp",
+      "componentId": "JsonTransform",
+      "x": 1000,
+      "y": 160,
+      "params": {
+        "template": "{\n  \"byBucket\": {nodes.chk_rows.rows|groupby:bucket},\n  \"all\": {nodes.chk_rows.rows|countby:statusKey},\n  \"total\": {nodes.chk_rows.rows|count}\n}",
+        "lookups": ""
+      },
+      "retry": {
+        "attempts": 1,
+        "backoffMs": 0
+      },
+      "timeoutS": 30,
+      "onError": "fail"
+    },
+    {
+      "id": "counts",
+      "componentId": "JsonTransform",
+      "x": 1200,
+      "y": 160,
+      "params": {
+        "template": "{\n  \"president\": {nodes.grp.byBucket.president|default:[]|countby:statusKey},\n  \"vice_president\": {nodes.grp.byBucket.vice_president|default:[]|countby:statusKey},\n  \"prime_minister\": {nodes.grp.byBucket.prime_minister|default:[]|countby:statusKey},\n  \"minister\": {nodes.grp.byBucket.minister|default:[]|countby:statusKey},\n  \"other\": {nodes.grp.byBucket.other|default:[]|countby:statusKey},\n  \"all\": {nodes.grp.all},\n  \"total\": {nodes.grp.total}\n}",
+        "lookups": ""
+      },
+      "retry": {
+        "attempts": 1,
+        "backoffMs": 0
+      },
+      "timeoutS": 30,
+      "onError": "fail"
+    },
+    {
+      "id": "build",
+      "componentId": "JsonTransform",
+      "x": 1400,
+      "y": 260,
+      "params": {
+        "template": "{\n  \"slide1.جدول_19\": {\"paginate\": 13, \"startNumber\": 1, \"rows\": {nodes.chk_rows.rows}},\n  \"slide2.جدول_9\": [\n      [\"{nodes.chk_rows.asOf}\", \"\", \"\", \"\", \"\", \"\"],\n      [\"م\", \"المناصب\", \"لم يصل\", \"وصل\", \"غادر\", \"الملاحظات\"],\n      [\"1\", \"رئيس\", \"{nodes.counts.president.not_arrived|default:0}\", \"{nodes.counts.president.arrived|default:0}\", \"{nodes.counts.president.departed|default:0}\", \"أجل: {nodes.counts.all.postponed|default:0} · ملغي: {nodes.counts.all.cancelled|default:0}\\n{nodes.chk_rows.notes}\"],\n      [\"2\", \"نائب الرئيس\", \"{nodes.counts.vice_president.not_arrived|default:0}\", \"{nodes.counts.vice_president.arrived|default:0}\", \"{nodes.counts.vice_president.departed|default:0}\", \"\"],\n      [\"3\", \"رئيس وزراء\", \"{nodes.counts.prime_minister.not_arrived|default:0}\", \"{nodes.counts.prime_minister.arrived|default:0}\", \"{nodes.counts.prime_minister.departed|default:0}\", \"\"],\n      [\"4\", \"وزير\", \"{nodes.counts.minister.not_arrived|default:0}\", \"{nodes.counts.minister.arrived|default:0}\", \"{nodes.counts.minister.departed|default:0}\", \"\"],\n      [\"5\", \"اخرى\", \"{nodes.counts.other.not_arrived|default:0}\", \"{nodes.counts.other.arrived|default:0}\", \"{nodes.counts.other.departed|default:0}\", \"\"],\n      [\"م\", \"عدد الضيوف\", \"لم يصل\", \"وصل\", \"غادر\", \"\"],\n      [\"1\", \"{nodes.counts.total}\", \"{nodes.counts.all.not_arrived|default:0}\", \"{nodes.counts.all.arrived|default:0}\", \"{nodes.counts.all.departed|default:0}\", \"\"]\n  ]\n}",
+        "lookups": ""
+      },
+      "retry": {
+        "attempts": 1,
+        "backoffMs": 0
+      },
+      "timeoutS": 30,
+      "onError": "fail"
+    },
+    {
+      "id": "ppt",
+      "componentId": "PowerPointReport",
+      "x": 1600,
+      "y": 140,
+      "params": {
+        "mode": "fill_template",
+        "templateSource": "upstream",
+        "templateId": "",
+        "templateName": "",
+        "templateUrl": "",
+        "templateBase64": "",
+        "data": "{nodes.build}",
+        "images": "",
+        "placeholderMap": "{}",
+        "slides": "",
+        "title": "كشف الوفود المشاركة",
+        "subtitle": "",
+        "fileName": "participants-report-{run.id}.pptx",
+        "output": "url",
+        "onMissing": "fail",
+        "theme": "default",
+        "includeSummarySlide": false,
+        "summaryTitle": ""
+      },
+      "retry": {
+        "attempts": 3,
+        "backoffMs": 1000
+      },
+      "timeoutS": 120,
+      "onError": "fail"
+    },
+    {
+      "id": "result",
+      "componentId": "JsonTransform",
+      "x": 1800,
+      "y": 260,
+      "params": {
+        "template": "{\n  \"status\": \"ok\",\n  \"file\": {\"url\": \"{nodes.ppt.url}\", \"fileName\": \"{nodes.ppt.fileName}\", \"slides\": {nodes.ppt.slideCount|default:null}},\n  \"delegations\": {nodes.counts.total},\n  \"counts\": {nodes.counts},\n  \"unmatched\": {nodes.chk_rows.unmatched},\n  \"issues\": {nodes.chk_rows.issues},\n  \"warnings\": {nodes.ppt.warnings|default:[]},\n  \"error\": null\n}",
+        "lookups": ""
+      },
+      "retry": {
+        "attempts": 1,
+        "backoffMs": 0
+      },
+      "timeoutS": 30,
+      "onError": "fail"
+    },
+    {
+      "id": "chk_result",
+      "componentId": "SchemaValidate",
+      "x": 2000,
+      "y": 260,
+      "params": {
+        "schema": "{\n  \"type\": \"object\",\n  \"required\": [\n    \"status\",\n    \"file\",\n    \"delegations\",\n    \"unmatched\",\n    \"issues\"\n  ],\n  \"properties\": {\n    \"status\": {\n      \"const\": \"ok\"\n    },\n    \"file\": {\n      \"type\": \"object\",\n      \"required\": [\n        \"url\"\n      ],\n      \"properties\": {\n        \"url\": {\n          \"type\": \"string\",\n          \"minLength\": 1\n        }\n      }\n    },\n    \"delegations\": {\n      \"type\": \"integer\",\n      \"minimum\": 1\n    }\n  }\n}",
+        "outputSchema": ""
+      },
+      "retry": {
+        "attempts": 1,
+        "backoffMs": 0
+      },
+      "timeoutS": 30,
+      "onError": "fail"
+    },
+    {
+      "id": "out",
+      "componentId": "Output",
+      "x": 2200,
+      "y": 260,
+      "params": {}
+    },
+    {
+      "id": "err_log",
+      "componentId": "ErrorLog",
+      "x": 1800,
+      "y": 480,
+      "params": {
+        "level": "error",
+        "message": "participants report failed",
+        "fields": "{\"persona\": \"vip-protection\", \"report\": \"participants\"}",
+        "includeInput": false,
+        "rethrow": false
+      },
+      "retry": {
+        "attempts": 1,
+        "backoffMs": 0
+      },
+      "timeoutS": 30,
+      "onError": "fail"
+    },
+    {
+      "id": "err_run",
+      "componentId": "JsonTransform",
+      "x": 2000,
+      "y": 480,
+      "params": {
+        "template": "{\"status\": \"error\", \"file\": null, \"delegations\": 0, \"unmatched\": [], \"issues\": [], \"error\": {input}}",
+        "lookups": ""
+      },
+      "retry": {
+        "attempts": 1,
+        "backoffMs": 0
+      },
+      "timeoutS": 30,
+      "onError": "fail"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_inp_sheet",
+      "source": "inp",
+      "target": "sheet",
+      "kind": "data"
+    },
+    {
+      "id": "e_inp_prm",
+      "source": "inp",
+      "target": "prm",
+      "kind": "data"
+    },
+    {
+      "id": "e_sheet_prm",
+      "source": "sheet",
+      "target": "prm",
+      "kind": "data"
+    },
+    {
+      "id": "e_prm_llm",
+      "source": "prm",
+      "target": "llm",
+      "kind": "data"
+    },
+    {
+      "id": "e_llm_chk_rows",
+      "source": "llm",
+      "target": "chk_rows",
+      "kind": "data"
+    },
+    {
+      "id": "e_chk_rows_grp",
+      "source": "chk_rows",
+      "target": "grp",
+      "kind": "data"
+    },
+    {
+      "id": "e_grp_counts",
+      "source": "grp",
+      "target": "counts",
+      "kind": "data"
+    },
+    {
+      "id": "e_counts_build",
+      "source": "counts",
+      "target": "build",
+      "kind": "data"
+    },
+    {
+      "id": "e_chk_rows_build",
+      "source": "chk_rows",
+      "target": "build",
+      "kind": "data"
+    },
+    {
+      "id": "e_tpl_ppt",
+      "source": "tpl",
+      "target": "ppt",
+      "kind": "data"
+    },
+    {
+      "id": "e_build_ppt",
+      "source": "build",
+      "target": "ppt",
+      "kind": "data"
+    },
+    {
+      "id": "e_ppt_result",
+      "source": "ppt",
+      "target": "result",
+      "kind": "data"
+    },
+    {
+      "id": "e_counts_result",
+      "source": "counts",
+      "target": "result",
+      "kind": "data"
+    },
+    {
+      "id": "e_chk_rows_result",
+      "source": "chk_rows",
+      "target": "result",
+      "kind": "data"
+    },
+    {
+      "id": "e_result_chk_result",
+      "source": "result",
+      "target": "chk_result",
+      "kind": "data"
+    },
+    {
+      "id": "e_chk_result_out",
+      "source": "chk_result",
+      "target": "out",
+      "kind": "data"
+    },
+    {
+      "id": "e_err_log_err_run",
+      "source": "err_log",
+      "target": "err_run",
+      "kind": "data"
+    },
+    {
+      "id": "e_err_run_out",
+      "source": "err_run",
+      "target": "out",
+      "kind": "data"
+    },
+    {
+      "id": "e_sheet_err",
+      "source": "sheet",
+      "target": "err_log",
+      "kind": "error"
+    },
+    {
+      "id": "e_tpl_err",
+      "source": "tpl",
+      "target": "err_log",
+      "kind": "error"
+    },
+    {
+      "id": "e_prm_err",
+      "source": "prm",
+      "target": "err_log",
+      "kind": "error"
+    },
+    {
+      "id": "e_llm_err",
+      "source": "llm",
+      "target": "err_log",
+      "kind": "error"
+    },
+    {
+      "id": "e_chk_rows_err",
+      "source": "chk_rows",
+      "target": "err_log",
+      "kind": "error"
+    },
+    {
+      "id": "e_grp_err",
+      "source": "grp",
+      "target": "err_log",
+      "kind": "error"
+    },
+    {
+      "id": "e_counts_err",
+      "source": "counts",
+      "target": "err_log",
+      "kind": "error"
+    },
+    {
+      "id": "e_build_err",
+      "source": "build",
+      "target": "err_log",
+      "kind": "error"
+    },
+    {
+      "id": "e_ppt_err",
+      "source": "ppt",
+      "target": "err_log",
+      "kind": "error"
+    },
+    {
+      "id": "e_result_err",
+      "source": "result",
+      "target": "err_log",
+      "kind": "error"
+    },
+    {
+      "id": "e_chk_result_err",
+      "source": "chk_result",
+      "target": "err_log",
+      "kind": "error"
+    }
+  ],
+  "metadata": {
+    "kind": "template-fill",
+    "persona": "vip-protection",
+    "report": "participants",
+    "inputContract": "Text or JSON, e.g. {\"attendants\": [\"Germany\", \"Armenia\", \"row 14\"], \"statuses\": {\"Germany\": \"وصل\"}, \"defaultStatus\": \"لم يصل\", \"defaultOfficer\": \"النقيب / سيف الصباغ\", \"defaultAgency\": \"شرطة دبي\", \"asOf\": \"الموقف حتى 16 / 11 / 2026 - 10:00\", \"notes\": \"\"}",
+    "outputContract": "JSON {status, file {url, fileName, slides}, delegations, counts, unmatched, issues, warnings, error}",
+    "templateContract": "participants-template.pptx: tables 'جدول 19' (list, Header Row ticked), 'جدول 9' (summary), 'جدول 15' (legend)"
+  }
+}

@@ -1,0 +1,396 @@
+{
+  "$schema": "https://xflows.dev/schemas/workflow.schema.json",
+  "id": "wf_inform_risk_gauge",
+  "name": "inform-risk-gauge",
+  "description": "Reference workflow: INFORM Risk gauge from the EC JRC INFORM API. Input {country, release}, both optional (UAE, INFORM2026). Args resolves the country name to ISO3; Models lists the release's models and Model takes the current one (no ' - YYYY' suffix); Scores fetches INFORM, HA, VU and CC in one call; Gauge maps them to the gauge run object. Every step is checked, and any failure goes through Error Log to a status:error run. No LLM.",
+  "nodes": [
+    {
+      "id": "inp",
+      "componentId": "Input",
+      "x": 0,
+      "y": 200,
+      "params": {}
+    },
+    {
+      "id": "args",
+      "componentId": "JsonTransform",
+      "x": 180,
+      "y": 200,
+      "params": {
+        "template": "{\n  \"iso3\": {input.country|default:United Arab Emirates|country:iso3},\n  \"country\": {input.country|default:United Arab Emirates|country:name},\n  \"release\": \"{input.release|default:$config.informRelease|default:INFORM2026|upper}\"\n}",
+        "lookups": ""
+      },
+      "retry": {
+        "attempts": 1,
+        "backoffMs": 0
+      },
+      "timeoutS": 10,
+      "onError": "fail"
+    },
+    {
+      "id": "chk_args",
+      "componentId": "SchemaValidate",
+      "x": 360,
+      "y": 200,
+      "params": {
+        "schema": "{\n  \"type\": \"object\",\n  \"required\": [\n    \"iso3\",\n    \"country\",\n    \"release\"\n  ],\n  \"properties\": {\n    \"iso3\": {\n      \"type\": \"string\",\n      \"pattern\": \"^[A-Z]{3}$\"\n    },\n    \"country\": {\n      \"type\": \"string\",\n      \"minLength\": 1\n    },\n    \"release\": {\n      \"type\": \"string\",\n      \"pattern\": \"^INFORM[0-9]{4}$\"\n    }\n  }\n}",
+        "outputSchema": ""
+      },
+      "retry": {
+        "attempts": 1,
+        "backoffMs": 0
+      },
+      "timeoutS": 10,
+      "onError": "fail"
+    },
+    {
+      "id": "models",
+      "componentId": "ApiCaller",
+      "x": 540,
+      "y": 80,
+      "params": {
+        "method": "GET",
+        "url": "{config.informApiBaseUrl|default:https://drmkc.jrc.ec.europa.eu/inform-index/API/InformAPI}/workflows/GetByWorkflowGroup/{input.release|url}",
+        "headers": "",
+        "body": "",
+        "responseType": "json"
+      },
+      "retry": {
+        "attempts": 3,
+        "backoffMs": 1000
+      },
+      "timeoutS": 30,
+      "onError": "fail"
+    },
+    {
+      "id": "model",
+      "componentId": "JsonTransform",
+      "x": 720,
+      "y": 200,
+      "params": {
+        "template": "{\n  \"workflowId\": {nodes.models.-1.WorkflowId},\n  \"model\": \"{nodes.models.-1.Name}\",\n  \"iso3\": \"{nodes.chk_args.iso3}\",\n  \"country\": \"{nodes.chk_args.country}\"\n}",
+        "lookups": ""
+      },
+      "retry": {
+        "attempts": 1,
+        "backoffMs": 0
+      },
+      "timeoutS": 10,
+      "onError": "fail"
+    },
+    {
+      "id": "chk_model",
+      "componentId": "SchemaValidate",
+      "x": 900,
+      "y": 200,
+      "params": {
+        "schema": "{\n  \"type\": \"object\",\n  \"required\": [\n    \"workflowId\",\n    \"model\",\n    \"iso3\",\n    \"country\"\n  ],\n  \"properties\": {\n    \"workflowId\": {\n      \"type\": \"integer\"\n    },\n    \"model\": {\n      \"type\": \"string\",\n      \"pattern\": \"^(?!.* - [0-9]{4}$).+$\"\n    }\n  }\n}",
+        "outputSchema": ""
+      },
+      "retry": {
+        "attempts": 1,
+        "backoffMs": 0
+      },
+      "timeoutS": 10,
+      "onError": "fail"
+    },
+    {
+      "id": "scores",
+      "componentId": "ApiCaller",
+      "x": 1080,
+      "y": 80,
+      "params": {
+        "method": "GET",
+        "url": "{config.informApiBaseUrl|default:https://drmkc.jrc.ec.europa.eu/inform-index/API/InformAPI}/Countries/Scores/?WorkflowId={input.workflowId}&Iso3={input.iso3|url}&IndicatorId=INFORM,HA,VU,CC",
+        "headers": "",
+        "body": "",
+        "responseType": "json"
+      },
+      "retry": {
+        "attempts": 3,
+        "backoffMs": 1000
+      },
+      "timeoutS": 30,
+      "onError": "fail"
+    },
+    {
+      "id": "by_indicator",
+      "componentId": "JsonTransform",
+      "x": 1260,
+      "y": 200,
+      "params": {
+        "template": "{input|groupby:IndicatorId}",
+        "lookups": ""
+      },
+      "retry": {
+        "attempts": 1,
+        "backoffMs": 0
+      },
+      "timeoutS": 10,
+      "onError": "fail"
+    },
+    {
+      "id": "chk_scores",
+      "componentId": "SchemaValidate",
+      "x": 1440,
+      "y": 200,
+      "params": {
+        "schema": "{\n  \"type\": \"object\",\n  \"required\": [\n    \"INFORM\",\n    \"HA\",\n    \"VU\",\n    \"CC\"\n  ],\n  \"properties\": {\n    \"INFORM\": {\n      \"type\": \"array\",\n      \"minItems\": 1,\n      \"items\": {\n        \"type\": \"object\",\n        \"required\": [\n          \"IndicatorScore\"\n        ],\n        \"properties\": {\n          \"IndicatorScore\": {\n            \"type\": \"number\",\n            \"minimum\": 0,\n            \"maximum\": 10\n          }\n        }\n      }\n    },\n    \"HA\": {\n      \"type\": \"array\",\n      \"minItems\": 1,\n      \"items\": {\n        \"type\": \"object\",\n        \"required\": [\n          \"IndicatorScore\"\n        ],\n        \"properties\": {\n          \"IndicatorScore\": {\n            \"type\": \"number\",\n            \"minimum\": 0,\n            \"maximum\": 10\n          }\n        }\n      }\n    },\n    \"VU\": {\n      \"type\": \"array\",\n      \"minItems\": 1,\n      \"items\": {\n        \"type\": \"object\",\n        \"required\": [\n          \"IndicatorScore\"\n        ],\n        \"properties\": {\n          \"IndicatorScore\": {\n            \"type\": \"number\",\n            \"minimum\": 0,\n            \"maximum\": 10\n          }\n        }\n      }\n    },\n    \"CC\": {\n      \"type\": \"array\",\n      \"minItems\": 1,\n      \"items\": {\n        \"type\": \"object\",\n        \"required\": [\n          \"IndicatorScore\"\n        ],\n        \"properties\": {\n          \"IndicatorScore\": {\n            \"type\": \"number\",\n            \"minimum\": 0,\n            \"maximum\": 10\n          }\n        }\n      }\n    }\n  }\n}",
+        "outputSchema": ""
+      },
+      "retry": {
+        "attempts": 1,
+        "backoffMs": 0
+      },
+      "timeoutS": 10,
+      "onError": "fail"
+    },
+    {
+      "id": "gauge",
+      "componentId": "JsonTransform",
+      "x": 1620,
+      "y": 200,
+      "params": {
+        "template": "{\n  \"status\": \"ok\",\n  \"payload\": {\n    \"max\": 10,\n    \"kind\": \"metric\",\n    \"unit\": \"/10\",\n    \"delta\": {\"value\": \"{nodes.chk_scores.INFORM.0.IndicatorScore|round:1|lookup:risk_class|default:Unclassified}\", \"direction\": \"neutral\"},\n    \"label\": \"{nodes.chk_model.country} · INFORM Risk\",\n    \"value\": {nodes.chk_scores.INFORM.0.IndicatorScore|round:1},\n    \"caption\": \"Hazard & Exposure {nodes.chk_scores.HA.0.IndicatorScore|round:1} · Vulnerability {nodes.chk_scores.VU.0.IndicatorScore|round:1} · Lack of Coping Capacity {nodes.chk_scores.CC.0.IndicatorScore|round:1} · {nodes.chk_model.model} (EC JRC)\",\n    \"breakdown\": {\n      \"iso3\": \"{nodes.chk_model.iso3}\",\n      \"workflowId\": {nodes.chk_model.workflowId},\n      \"model\": \"{nodes.chk_model.model}\",\n      \"inform\": {nodes.chk_scores.INFORM.0.IndicatorScore},\n      \"hazardExposure\": {nodes.chk_scores.HA.0.IndicatorScore},\n      \"vulnerability\": {nodes.chk_scores.VU.0.IndicatorScore},\n      \"lackOfCopingCapacity\": {nodes.chk_scores.CC.0.IndicatorScore}\n    }\n  },\n  \"error\": null,\n  \"fetchedAt\": {now|tz:+04:00},\n  \"stale\": false\n}",
+        "lookups": "{\"risk_class\": {\"0\": \"Very low risk\", \"0.1\": \"Very low risk\", \"0.2\": \"Very low risk\", \"0.3\": \"Very low risk\", \"0.4\": \"Very low risk\", \"0.5\": \"Very low risk\", \"0.6\": \"Very low risk\", \"0.7\": \"Very low risk\", \"0.8\": \"Very low risk\", \"0.9\": \"Very low risk\", \"1\": \"Very low risk\", \"1.1\": \"Very low risk\", \"1.2\": \"Very low risk\", \"1.3\": \"Very low risk\", \"1.4\": \"Very low risk\", \"1.5\": \"Very low risk\", \"1.6\": \"Very low risk\", \"1.7\": \"Very low risk\", \"1.8\": \"Very low risk\", \"1.9\": \"Very low risk\", \"2\": \"Low risk\", \"2.1\": \"Low risk\", \"2.2\": \"Low risk\", \"2.3\": \"Low risk\", \"2.4\": \"Low risk\", \"2.5\": \"Low risk\", \"2.6\": \"Low risk\", \"2.7\": \"Low risk\", \"2.8\": \"Low risk\", \"2.9\": \"Low risk\", \"3\": \"Low risk\", \"3.1\": \"Low risk\", \"3.2\": \"Low risk\", \"3.3\": \"Low risk\", \"3.4\": \"Low risk\", \"3.5\": \"Medium risk\", \"3.6\": \"Medium risk\", \"3.7\": \"Medium risk\", \"3.8\": \"Medium risk\", \"3.9\": \"Medium risk\", \"4\": \"Medium risk\", \"4.1\": \"Medium risk\", \"4.2\": \"Medium risk\", \"4.3\": \"Medium risk\", \"4.4\": \"Medium risk\", \"4.5\": \"Medium risk\", \"4.6\": \"Medium risk\", \"4.7\": \"Medium risk\", \"4.8\": \"Medium risk\", \"4.9\": \"Medium risk\", \"5\": \"High risk\", \"5.1\": \"High risk\", \"5.2\": \"High risk\", \"5.3\": \"High risk\", \"5.4\": \"High risk\", \"5.5\": \"High risk\", \"5.6\": \"High risk\", \"5.7\": \"High risk\", \"5.8\": \"High risk\", \"5.9\": \"High risk\", \"6\": \"High risk\", \"6.1\": \"High risk\", \"6.2\": \"High risk\", \"6.3\": \"High risk\", \"6.4\": \"High risk\", \"6.5\": \"Very high risk\", \"6.6\": \"Very high risk\", \"6.7\": \"Very high risk\", \"6.8\": \"Very high risk\", \"6.9\": \"Very high risk\", \"7\": \"Very high risk\", \"7.1\": \"Very high risk\", \"7.2\": \"Very high risk\", \"7.3\": \"Very high risk\", \"7.4\": \"Very high risk\", \"7.5\": \"Very high risk\", \"7.6\": \"Very high risk\", \"7.7\": \"Very high risk\", \"7.8\": \"Very high risk\", \"7.9\": \"Very high risk\", \"8\": \"Very high risk\", \"8.1\": \"Very high risk\", \"8.2\": \"Very high risk\", \"8.3\": \"Very high risk\", \"8.4\": \"Very high risk\", \"8.5\": \"Very high risk\", \"8.6\": \"Very high risk\", \"8.7\": \"Very high risk\", \"8.8\": \"Very high risk\", \"8.9\": \"Very high risk\", \"9\": \"Very high risk\", \"9.1\": \"Very high risk\", \"9.2\": \"Very high risk\", \"9.3\": \"Very high risk\", \"9.4\": \"Very high risk\", \"9.5\": \"Very high risk\", \"9.6\": \"Very high risk\", \"9.7\": \"Very high risk\", \"9.8\": \"Very high risk\", \"9.9\": \"Very high risk\", \"10\": \"Very high risk\"}}"
+      },
+      "retry": {
+        "attempts": 1,
+        "backoffMs": 0
+      },
+      "timeoutS": 10,
+      "onError": "fail"
+    },
+    {
+      "id": "chk_gauge",
+      "componentId": "SchemaValidate",
+      "x": 1800,
+      "y": 200,
+      "params": {
+        "schema": "{\n  \"type\": \"object\",\n  \"required\": [\n    \"status\",\n    \"payload\",\n    \"error\",\n    \"fetchedAt\",\n    \"stale\"\n  ],\n  \"properties\": {\n    \"status\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"ok\"\n      ]\n    },\n    \"payload\": {\n      \"type\": \"object\",\n      \"required\": [\n        \"max\",\n        \"kind\",\n        \"unit\",\n        \"delta\",\n        \"label\",\n        \"value\",\n        \"caption\"\n      ],\n      \"properties\": {\n        \"max\": {\n          \"type\": \"number\"\n        },\n        \"kind\": {\n          \"type\": \"string\",\n          \"enum\": [\n            \"metric\"\n          ]\n        },\n        \"unit\": {\n          \"type\": \"string\"\n        },\n        \"delta\": {\n          \"type\": \"object\",\n          \"required\": [\n            \"value\",\n            \"direction\"\n          ],\n          \"properties\": {\n            \"value\": {\n              \"type\": \"string\",\n              \"minLength\": 1\n            },\n            \"direction\": {\n              \"type\": \"string\",\n              \"enum\": [\n                \"up\",\n                \"down\",\n                \"neutral\"\n              ]\n            }\n          }\n        },\n        \"label\": {\n          \"type\": \"string\",\n          \"minLength\": 1\n        },\n        \"value\": {\n          \"type\": \"number\",\n          \"minimum\": 0,\n          \"maximum\": 10\n        },\n        \"caption\": {\n          \"type\": \"string\",\n          \"minLength\": 1\n        },\n        \"breakdown\": {\n          \"type\": \"object\",\n          \"required\": [\n            \"iso3\",\n            \"inform\",\n            \"hazardExposure\",\n            \"vulnerability\",\n            \"lackOfCopingCapacity\"\n          ],\n          \"properties\": {\n            \"inform\": {\n              \"type\": \"number\",\n              \"minimum\": 0,\n              \"maximum\": 10\n            },\n            \"hazardExposure\": {\n              \"type\": \"number\",\n              \"minimum\": 0,\n              \"maximum\": 10\n            },\n            \"vulnerability\": {\n              \"type\": \"number\",\n              \"minimum\": 0,\n              \"maximum\": 10\n            },\n            \"lackOfCopingCapacity\": {\n              \"type\": \"number\",\n              \"minimum\": 0,\n              \"maximum\": 10\n            }\n          }\n        }\n      }\n    },\n    \"error\": {\n      \"type\": \"null\"\n    },\n    \"fetchedAt\": {\n      \"type\": \"string\",\n      \"minLength\": 20\n    },\n    \"stale\": {\n      \"type\": \"boolean\"\n    }\n  }\n}",
+        "outputSchema": ""
+      },
+      "retry": {
+        "attempts": 1,
+        "backoffMs": 0
+      },
+      "timeoutS": 10,
+      "onError": "fail"
+    },
+    {
+      "id": "out",
+      "componentId": "Output",
+      "x": 1980,
+      "y": 200,
+      "params": {}
+    },
+    {
+      "id": "err_log",
+      "componentId": "ErrorLog",
+      "x": 1620,
+      "y": 400,
+      "params": {
+        "level": "error",
+        "message": "inform risk gauge failed",
+        "fields": "{\"gauge\": \"pwg_inform_risk\", \"source\": \"EC JRC INFORM API\"}",
+        "includeInput": false,
+        "rethrow": false
+      },
+      "retry": {
+        "attempts": 1,
+        "backoffMs": 0
+      },
+      "timeoutS": 10,
+      "onError": "fail"
+    },
+    {
+      "id": "err_run",
+      "componentId": "JsonTransform",
+      "x": 1800,
+      "y": 400,
+      "params": {
+        "template": "{\"status\": \"error\", \"payload\": null, \"error\": {input}, \"fetchedAt\": {now|tz:+04:00}, \"stale\": true}",
+        "lookups": ""
+      },
+      "retry": {
+        "attempts": 1,
+        "backoffMs": 0
+      },
+      "timeoutS": 10,
+      "onError": "fail"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_inp_args",
+      "source": "inp",
+      "target": "args",
+      "kind": "data"
+    },
+    {
+      "id": "e_args_chk_args",
+      "source": "args",
+      "target": "chk_args",
+      "kind": "data"
+    },
+    {
+      "id": "e_chk_args_models",
+      "source": "chk_args",
+      "target": "models",
+      "kind": "data"
+    },
+    {
+      "id": "e_models_model",
+      "source": "models",
+      "target": "model",
+      "kind": "data"
+    },
+    {
+      "id": "e_chk_args_model",
+      "source": "chk_args",
+      "target": "model",
+      "kind": "data"
+    },
+    {
+      "id": "e_model_chk_model",
+      "source": "model",
+      "target": "chk_model",
+      "kind": "data"
+    },
+    {
+      "id": "e_chk_model_scores",
+      "source": "chk_model",
+      "target": "scores",
+      "kind": "data"
+    },
+    {
+      "id": "e_scores_by_indicator",
+      "source": "scores",
+      "target": "by_indicator",
+      "kind": "data"
+    },
+    {
+      "id": "e_by_indicator_chk_scores",
+      "source": "by_indicator",
+      "target": "chk_scores",
+      "kind": "data"
+    },
+    {
+      "id": "e_chk_scores_gauge",
+      "source": "chk_scores",
+      "target": "gauge",
+      "kind": "data"
+    },
+    {
+      "id": "e_chk_model_gauge",
+      "source": "chk_model",
+      "target": "gauge",
+      "kind": "data"
+    },
+    {
+      "id": "e_gauge_chk_gauge",
+      "source": "gauge",
+      "target": "chk_gauge",
+      "kind": "data"
+    },
+    {
+      "id": "e_chk_gauge_out",
+      "source": "chk_gauge",
+      "target": "out",
+      "kind": "data"
+    },
+    {
+      "id": "e_err_log_err_run",
+      "source": "err_log",
+      "target": "err_run",
+      "kind": "data"
+    },
+    {
+      "id": "e_err_run_out",
+      "source": "err_run",
+      "target": "out",
+      "kind": "data"
+    },
+    {
+      "id": "e_args_err",
+      "source": "args",
+      "target": "err_log",
+      "kind": "error"
+    },
+    {
+      "id": "e_chk_args_err",
+      "source": "chk_args",
+      "target": "err_log",
+      "kind": "error"
+    },
+    {
+      "id": "e_models_err",
+      "source": "models",
+      "target": "err_log",
+      "kind": "error"
+    },
+    {
+      "id": "e_model_err",
+      "source": "model",
+      "target": "err_log",
+      "kind": "error"
+    },
+    {
+      "id": "e_chk_model_err",
+      "source": "chk_model",
+      "target": "err_log",
+      "kind": "error"
+    },
+    {
+      "id": "e_scores_err",
+      "source": "scores",
+      "target": "err_log",
+      "kind": "error"
+    },
+    {
+      "id": "e_by_indicator_err",
+      "source": "by_indicator",
+      "target": "err_log",
+      "kind": "error"
+    },
+    {
+      "id": "e_chk_scores_err",
+      "source": "chk_scores",
+      "target": "err_log",
+      "kind": "error"
+    },
+    {
+      "id": "e_gauge_err",
+      "source": "gauge",
+      "target": "err_log",
+      "kind": "error"
+    },
+    {
+      "id": "e_chk_gauge_err",
+      "source": "chk_gauge",
+      "target": "err_log",
+      "kind": "error"
+    }
+  ],
+  "metadata": {
+    "kind": "gauge",
+    "persona": "risk",
+    "gauge": {
+      "id": "pwg_inform_risk",
+      "title": "INFORM Risk",
+      "subtitle": "United Arab Emirates · EC JRC",
+      "kind": "metric",
+      "arguments": {
+        "country": "United Arab Emirates",
+        "release": "INFORM2026"
+      },
+      "refreshSeconds": 86400
+    },
+    "projectConfigs": {
+      "informApiBaseUrl": "optional; default https://drmkc.jrc.ec.europa.eu/inform-index/API/InformAPI",
+      "informRelease": "optional; default INFORM2026, used when the input gives no release"
+    },
+    "inputContract": "JSON text, e.g. {\"country\": \"UAE\", \"release\": \"INFORM2026\"}",
+    "outputContract": "JSON: the gauge run object {status, payload, error, fetchedAt, stale}"
+  }
+}

@@ -53,8 +53,9 @@ the project record to child routes via router outlet context. On first load it a
 `GET /projects/:id`; if the project doesn't exist remotely yet, it is created from the local
 mirror automatically.
 
-Tabs: **Flow** (editor, default), **Configs**, **Trigger**, **Logs** — plus run routes
-(`/run/new`, `/run/:runId`, `/view/:runId`) documented in [Runs](runs.md).
+Tabs: **Flow** (editor, default), **Configs**, **Knowledge**, **Trigger**, **Logs**,
+**Import / Export** — plus run routes (`/run/new`, `/run/:runId`, `/view/:runId`) documented in
+[Runs](runs.md).
 
 ### Persistence behavior
 
@@ -81,7 +82,7 @@ It is a cache/fallback; Postgres is the source of truth.
   text.
 - Built-in examples:
   - With a `LiteLLM` provider in the flow: `litellmApiKey` (password, required),
-    `litellmBaseUrl` (required, default `http://localhost:4000`), `litellmModel` (required,
+    `litellmBaseUrl` (required, default `http://localhost:10107`), `litellmModel` (required,
     default `gpt-4o-mini`).
   - With a `LangfuseTracer`: `langfuseHost`, `langfusePublicKey`, `langfuseSecretKey`.
   - With a `LangsmithTracer`: `langsmithEndpoint`, `langsmithProject`, `langsmithApiKey`.
@@ -108,6 +109,48 @@ Config values that are provider **secrets** never travel in configs (fix XF-01, 
 
 Per-session API-key entry in the test panel was removed intentionally: provider settings are
 managed in one place and used consistently by local and worker execution.
+
+## Knowledge Tab
+
+`apps/web/src/pages/ProjectKnowledge.jsx` (XP-6) — the documents a **Knowledge Base** node
+retrieves from.
+
+- Pick a **collection** (letters, numbers, `.`, `-`, `_`) and upload one or more files:
+  `.pdf .docx .pptx` (≤ 20 MB each, sent as raw bytes and read by the API) or text
+  (`.txt .md .csv .tsv .json .log`, ≤ 2 MB each). A scanned PDF with no text layer is refused with a
+  reason. The checks mirror the API's (`features/knowledge/knowledgeFiles.js`).
+- The table lists name, collection, size, passages and upload time, with Delete.
+- **Try a search** runs `POST /projects/:id/knowledge/search` against the collection, showing
+  each passage's document, number and score — the same ranking the node uses at run time.
+- Passages are cut at upload: about 800 characters, a Markdown heading kept with its text, each
+  passage starting with its section heading. Re-upload a document to re-cut it after an upgrade.
+  A sample to try is `packages/workflow-spec/examples/personas/knowledge-vip/vip_protection_handbook.md`.
+
+The **Files** section below lists the templates selected on nodes and the documents runs produced,
+with download and delete. They stay until deleted.
+
+## Import / Export Tab
+
+`apps/web/src/pages/ProjectJson.jsx` + `features/workflow-json/` (XP-10) — the whole workflow as
+JSON in the format of `workflow.schema.json` (the same as `POST /workflows` and the persona
+examples).
+
+- **Copy** to the clipboard, **Download** `<project>.workflow.json`, **Upload** a file into the
+  editor (not applied until Replace), **Format**, **Revert**.
+- Live validation while typing, in three layers: JSON syntax (line and column), the JSON Schema
+  (with a path such as `$.edges[0].kind`) and the Flow tab's graph rules (one Input, one Output,
+  providers inside containers, no cycles, no planned nodes). The schema itself is shown in a
+  collapsible panel.
+- **Replace workflow** is enabled for a valid, changed document and asks first. It saves the
+  graph (local store + `PATCH /projects/:id`), the name, the description and the document's
+  `metadata` (kept in `project.metadata.workflowMetadata`). The Flow tab shows the new graph.
+  A different `id` is a warning: a project always owns `wf_<projectId>`. `version`, `status` and
+  timestamps are ignored because the API owns them.
+- Unsaved edits survive switching tabs: they are kept in `sessionStorage` until Replace or Revert,
+  and closing the page with unsaved edits asks first.
+- **Publish saved workflow** (`POST /projects/:id/publish`, XP-8) freezes the saved graph as
+  `wf_<projectId>_published`, shows its version and a ready-to-copy `curl … ?wait=30` example.
+  Test runs keep using `wf_<projectId>`, so they never change what external callers run.
 
 ## Trigger Tab
 

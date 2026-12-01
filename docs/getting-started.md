@@ -22,10 +22,10 @@ Core services and URLs:
 
 | Service | URL | What it is |
 |---|---|---|
-| Web UI | http://localhost:4173 | Authoring + run UX |
-| API | http://localhost:8000 | FastAPI gateway (also `/metrics`, `/health`) |
-| Temporal UI | http://localhost:8081 | Inspect workflow histories |
-| LiteLLM | http://localhost:4000 | Model routing proxy |
+| Web UI | http://localhost:10100 | Authoring + run UX |
+| API | http://localhost:10101 | FastAPI gateway (also `/metrics`, `/health`) |
+| Temporal UI | http://localhost:10106 | Inspect workflow histories |
+| LiteLLM | http://localhost:10107 | Model routing proxy |
 
 Add the observability stack (Langfuse, Prometheus, Grafana, ClickHouse) with:
 
@@ -35,15 +35,15 @@ docker compose --profile core --profile observability up -d
 
 | Service | URL |
 |---|---|
-| Grafana | http://localhost:3000 |
-| Prometheus | http://localhost:9090 |
-| Langfuse | http://localhost:3001 |
+| Grafana | http://localhost:10111 |
+| Prometheus | http://localhost:10110 |
+| Langfuse | http://localhost:10109 |
 
 Verify health:
 
 ```bash
 docker compose ps
-curl http://localhost:8000/health
+curl http://localhost:10101/health
 # {"status": "ok", "temporal": "connected"}
 ```
 
@@ -52,7 +52,7 @@ falls back to **local execution** of the same node engine — runs still work, e
 
 ## 2. Create a Project
 
-Open http://localhost:4173 and click **New Project** on the Dashboard. You get a project
+Open http://localhost:10100 and click **New Project** on the Dashboard. You get a project
 workspace with tabs:
 
 - **Flow** — the canvas editor (default tab)
@@ -90,7 +90,7 @@ The Configs tab is dynamic: it renders fields required by the nodes present in y
 For example, with a LiteLLM provider in the graph you must fill:
 
 - `LiteLLM API key` (password)
-- `LiteLLM base URL` (default `http://localhost:4000`)
+- `LiteLLM base URL` (default `http://localhost:10107`)
 - `Default LiteLLM model` (default `gpt-4o-mini`)
 
 These values are saved to the project (`configs`) and passed into every run as
@@ -119,9 +119,9 @@ supplemented by run polling. See [Runs](features/runs.md) and [Run events](refer
 ## 6. Inspect Results
 
 - **Logs tab** — run table with status badges, per-run event history (expand Details).
-- **Temporal UI** (http://localhost:8081) — Temporal-side history of the workflow
+- **Temporal UI** (http://localhost:10106) — Temporal-side history of the workflow
   `XFlowsWorkflow.run` (workflow id format `{workflowId}:{runId}`).
-- **Langfuse** (http://localhost:3001) — one trace per run, one span per node
+- **Langfuse** (http://localhost:10109) — one trace per run, one span per node
   (`node:{componentId}`), with input/output and metadata.
 - **Grafana/Prometheus** — API and worker dashboards; alert rules in
   `deploy/docker/prometheus-alerts.yml`.

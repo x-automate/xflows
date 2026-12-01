@@ -254,6 +254,19 @@ class LiteLlmEndpointTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("base_url", calls[0])
         self.assertEqual(calls[0]["model"], "my-alias")
 
+    async def test_skip_ssl_verify_is_forwarded_only_when_on(self) -> None:
+        context, calls = _context()
+        node = {"id": "n1", "componentId": "LiteLLM", "params": {"skipSslVerify": True}}
+        result = await LiteLlmExecutor().execute(node, {"value": "ping"}, context)
+        self.assertIs(calls[0]["verify_ssl"], False)
+        self.assertIs(result.metadata["sslVerify"], False)
+
+        context, calls = _context()
+        node = {"id": "n1", "componentId": "LiteLLM", "params": {"skipSslVerify": False}}
+        result = await LiteLlmExecutor().execute(node, {"value": "ping"}, context)
+        self.assertNotIn("verify_ssl", calls[0])
+        self.assertNotIn("sslVerify", result.metadata)
+
     async def test_catalog_default_api_base_kept_without_project_config(self) -> None:
         context, calls = _context()
         node = {"id": "n1", "componentId": "LiteLLM", "params": {"apiBase": "http://litellm:4000"}}

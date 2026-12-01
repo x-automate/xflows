@@ -1,0 +1,183 @@
+{
+  "$schema": "../../workflow.schema.json",
+  "id": "wf_5e145c80-2223-4e93-be58-05d9e43c44d5",
+  "name": "aw-permission-report",
+  "description": "Fills the project's report_template.pptx from the user's information. Inspect lists the template's fields and the JSON Schema that fills them; the Prompt gives both to the LLM with the user's text; the LLM rewrites it field by field under that schema (repairing once if it does not match); the Report fills the same template, with the input's photo, and returns a download link. Output: {status: ok, fileName, url, ...}. Any failure is logged and returns {status: error, error, ...} instead, so callers always get JSON.",
+  "version": 1,
+  "status": "draft",
+  "nodes": [
+    {
+      "id": "inp",
+      "componentId": "Input",
+      "x": 40,
+      "y": 120,
+      "params": {}
+    },
+    {
+      "id": "tpl",
+      "componentId": "PowerPointTemplate",
+      "x": 40,
+      "y": 340,
+      "params": {
+        "templateSource": "project",
+        "templateId": "file_1236260db344435c",
+        "templateName": "report_template.pptx"
+      },
+      "retry": {
+        "attempts": 2,
+        "backoffMs": 1000
+      },
+      "timeoutS": 60
+    },
+    {
+      "id": "inspect",
+      "componentId": "PowerPointTemplateInspect",
+      "x": 240,
+      "y": 340,
+      "params": {
+        "templateSource": "upstream",
+        "fields": "auto",
+        "output": "json"
+      }
+    },
+    {
+      "id": "prm",
+      "componentId": "PromptTemplate",
+      "x": 440,
+      "y": 200,
+      "params": {
+        "system": "You are a careful presentation author. You improve the wording of what you are given. You never add facts.",
+        "template": "You are filling a PowerPoint template using ONLY the user's information below. You know nothing else about the people, places or events in it: if a fact is not written there, you do not know it.\n\nTEMPLATE FIELDS\nEach line gives a field key and the SAMPLE text now in that field. A sample shows the language, tone and format to follow. Its facts belong to an earlier deck: never reuse them.\n{nodes.inspect.text}\n\nUSER'S INFORMATION\n{nodes.inp}\n\nReturn a value for every field:\n- Rewrite the user's wording so it reads clearly and professionally, in the sample's language. Improving wording means better sentences, not more facts.\n- Follow each sample's format (dates, times, line breaks) and stay within any limit shown. A field may be much shorter than its sample: write only what the user's information supports.\n- A field whose sample is a fixed label or heading that fits any deck keeps its sample text unchanged.\n- If the user's information gives nothing for a field, return an empty string, even if you know the answer. Told only a person's name and title, a biography field holds just that name and title.\n- A table is a list of rows, each a list of cell strings in the column order shown, without the header.",
+        "outputSchema": "{nodes.inspect.fillSchema}"
+      }
+    },
+    {
+      "id": "llm",
+      "componentId": "LLM",
+      "x": 640,
+      "y": 200,
+      "params": {
+        "temperature": 0.2,
+        "max_tokens": 10000
+      },
+      "retry": {
+        "attempts": 2,
+        "backoffMs": 2000
+      },
+      "timeoutS": 180
+    },
+    {
+      "id": "llm_provider",
+      "componentId": "LiteLLM",
+      "parent": "llm",
+      "params": {
+        "model": "GLM-5.3-Flash",
+        "temperature": 0.2,
+        "max_tokens": 10000,
+        "strictSchema": true,
+        "maxRepairAttempts": 1,
+        "skipSslVerify": true
+      }
+    },
+    {
+      "id": "ppt",
+      "componentId": "PowerPointReport",
+      "x": 840,
+      "y": 260,
+      "params": {
+        "mode": "fill_template",
+        "templateSource": "upstream",
+        "data": "{nodes.llm}",
+        "images": "{\"slide1.Picture_2\": {nodes.inp.photo}}",
+        "onMissing": "fail",
+        "fileName": "aw-permission-report-{run.id}.pptx",
+        "output": "url"
+      },
+      "retry": {
+        "attempts": 2,
+        "backoffMs": 1000
+      },
+      "timeoutS": 120
+    },
+    {
+      "id": "map_ok",
+      "componentId": "JsonTransform",
+      "x": 1040,
+      "y": 260,
+      "params": {
+        "template": "{\n  \"status\": \"ok\",\n  \"fileName\": {input.fileName},\n  \"url\": {input.url},\n  \"fileId\": {input.fileId},\n  \"sizeBytes\": {input.sizeBytes},\n  \"slideCount\": {input.slideCount},\n  \"filled\": {input.filled},\n  \"unfilled\": {input.unfilled},\n  \"unusedKeys\": {input.unusedKeys},\n  \"warnings\": {input.warnings},\n  \"error\": null,\n  \"generatedAt\": {now|tz:+04:00}\n}",
+        "lookups": ""
+      }
+    },
+    {
+      "id": "val_ok",
+      "componentId": "SchemaValidate",
+      "x": 1240,
+      "y": 260,
+      "params": {
+        "schema": "{\n  \"type\": \"object\",\n  \"required\": [\"status\", \"fileName\", \"url\", \"fileId\", \"filled\", \"error\", \"generatedAt\"],\n  \"properties\": {\n    \"status\": {\"type\": \"string\", \"enum\": [\"ok\"]},\n    \"fileName\": {\"type\": \"string\", \"pattern\": \"\\\\.pptx$\"},\n    \"url\": {\"type\": \"string\", \"minLength\": 1},\n    \"fileId\": {\"type\": \"string\", \"minLength\": 1},\n    \"filled\": {\"type\": \"array\", \"minItems\": 1},\n    \"unfilled\": {\"type\": [\"array\", \"null\"]},\n    \"unusedKeys\": {\"type\": [\"array\", \"null\"]},\n    \"warnings\": {\"type\": [\"array\", \"null\"]},\n    \"error\": {\"type\": \"null\"},\n    \"generatedAt\": {\"type\": \"string\", \"minLength\": 20}\n  }\n}",
+        "outputSchema": ""
+      }
+    },
+    {
+      "id": "out",
+      "componentId": "Output",
+      "x": 1440,
+      "y": 260,
+      "params": {}
+    },
+    {
+      "id": "log_fail",
+      "componentId": "ErrorLog",
+      "x": 1040,
+      "y": 480,
+      "params": {
+        "level": "error",
+        "message": "aw-permission-report failed",
+        "fields": "{\"workflow\":\"aw-permission-report\",\"template\":\"report_template.pptx\"}",
+        "includeInput": false,
+        "rethrow": false
+      }
+    },
+    {
+      "id": "map_err",
+      "componentId": "JsonTransform",
+      "x": 1240,
+      "y": 480,
+      "params": {
+        "template": "{\"status\": \"error\", \"fileName\": null, \"url\": null, \"error\": {input}, \"generatedAt\": {now|tz:+04:00}}",
+        "lookups": ""
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e_inp_prm", "source": "inp", "target": "prm", "kind": "data" },
+    { "id": "e_inp_ppt", "source": "inp", "target": "ppt", "kind": "data" },
+    { "id": "e_tpl_inspect", "source": "tpl", "target": "inspect", "kind": "data" },
+    { "id": "e_tpl_ppt", "source": "tpl", "target": "ppt", "kind": "data" },
+    { "id": "e_inspect_prm", "source": "inspect", "target": "prm", "kind": "data" },
+    { "id": "e_prm_llm", "source": "prm", "target": "llm", "kind": "data" },
+    { "id": "e_llm_ppt", "source": "llm", "target": "ppt", "kind": "data" },
+    { "id": "e_ppt_ok", "source": "ppt", "target": "map_ok", "kind": "data" },
+    { "id": "e_ok_val", "source": "map_ok", "target": "val_ok", "kind": "data" },
+    { "id": "e_val_out", "source": "val_ok", "target": "out", "kind": "data" },
+    { "id": "e_tpl_err", "source": "tpl", "target": "log_fail", "kind": "error" },
+    { "id": "e_inspect_err", "source": "inspect", "target": "log_fail", "kind": "error" },
+    { "id": "e_prm_err", "source": "prm", "target": "log_fail", "kind": "error" },
+    { "id": "e_llm_err", "source": "llm", "target": "log_fail", "kind": "error" },
+    { "id": "e_ppt_err", "source": "ppt", "target": "log_fail", "kind": "error" },
+    { "id": "e_ok_err", "source": "map_ok", "target": "log_fail", "kind": "error" },
+    { "id": "e_val_err", "source": "val_ok", "target": "log_fail", "kind": "error" },
+    { "id": "e_log_env", "source": "log_fail", "target": "map_err", "kind": "data" },
+    { "id": "e_env_out", "source": "map_err", "target": "out", "kind": "data" }
+  ],
+  "metadata": {
+    "persona": "report",
+    "kind": "template-fill",
+    "inputContract": "The user's information as text or JSON. Put the portrait in a `photo` field (a URL or data URI) to replace slide1.Picture_2; without it the template's picture stays and the output lists a warning.",
+    "outputContract": "JSON. Success: {status: \"ok\", fileName, url, fileId, sizeBytes, slideCount, filled, unfilled, unusedKeys, warnings, error: null, generatedAt}; `url` is relative to the API. Failure: {status: \"error\", fileName: null, url: null, error: \"<reason>\", generatedAt}.",
+    "tags": ["report", "powerpoint", "template-fill"]
+  },
+  "createdAt": "2026-11-18T00:00:00Z",
+  "updatedAt": "2026-11-18T00:00:00Z"
+}

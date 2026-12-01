@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CATEGORY_COLORS, getComponentMeta } from "../catalog/catalog-meta";
 import { useWorkflowValidation } from "../hooks/useWorkflowValidation";
+import { displayOutput } from "../runOutput";
 import PropertiesPanel from "./PropertiesPanel";
+import RunOutputFile from "./RunOutputFile";
 
 function StepsPane({
   nodes,
@@ -328,7 +330,8 @@ function TestPanel({
       {runState.finalOutput != null && (
         <div className="wf-test-section">
           <div className="wf-test-label">Final output</div>
-          <pre className="wf-final-output">{runState.finalOutput}</pre>
+          <RunOutputFile output={runState.finalOutput} />
+          <pre className="wf-final-output">{displayOutput(runState.finalOutput)}</pre>
         </div>
       )}
     </div>

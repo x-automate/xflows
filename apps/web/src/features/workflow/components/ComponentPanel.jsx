@@ -14,7 +14,12 @@ function matchesQuery(component, query) {
   );
 }
 
-function ComponentPanel({ onAddNode, query, setQuery }) {
+const NOTE_WORDS = ["note", "sticky", "comment", "annotation", "text"];
+
+function ComponentPanel({ onAddNode, onAddNote, query, setQuery }) {
+  const needle = (query || "").trim().toLowerCase();
+  const showNote =
+    !!onAddNote && (!needle || NOTE_WORDS.some((word) => word.includes(needle) || needle.includes(word)));
   const categories = {};
   for (const component of XFLOWS_CATALOG) {
     if (!matchesQuery(component, query)) continue;
@@ -32,6 +37,36 @@ function ComponentPanel({ onAddNode, query, setQuery }) {
         />
       </div>
       <div className="wf-cp-list">
+        {showNote && (
+          <div className="wf-cp-cat">
+            <div className="wf-cp-cat-head">
+              <span className="wf-cat-dot" style={{ background: "#eab308" }} />
+              <span>Annotations</span>
+            </div>
+            <div
+              className="wf-cp-item wf-cp-note"
+              draggable
+              onDragStart={(event) => {
+                event.dataTransfer.setData("note", "1");
+                event.dataTransfer.effectAllowed = "copy";
+              }}
+              onDoubleClick={onAddNote}
+              title="Drag onto the canvas, or double-click, to add a note. Notes are never run."
+            >
+              <div className="wf-cp-item-icon wf-cp-note-icon" aria-hidden="true">
+                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5">
+                  <path d="M3 2.5h10v7l-3.5 4H3z" />
+                  <path d="M9.5 13.5v-4h3.5" />
+                  <path d="M5.5 5.5h5M5.5 8h3" />
+                </svg>
+              </div>
+              <div className="wf-cp-item-body">
+                <div className="wf-cp-item-name">Sticky note</div>
+                <div className="wf-cp-item-desc">A comment on the canvas. Not part of the run.</div>
+              </div>
+            </div>
+          </div>
+        )}
         {Object.entries(categories).map(([category, items]) => {
           const color = CATEGORY_COLORS[category];
           return (
@@ -89,7 +124,7 @@ function ComponentPanel({ onAddNode, query, setQuery }) {
             </div>
           );
         })}
-        {Object.keys(categories).length === 0 && (
+        {Object.keys(categories).length === 0 && !showNote && (
           <div className="wf-empty-mini">No nodes match "{query}".</div>
         )}
       </div>

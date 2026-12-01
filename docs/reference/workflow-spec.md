@@ -19,17 +19,22 @@ packages/workflow-spec/
 ## Workflow Schema (`workflow.schema.json`)
 
 - `$id`: `https://xflows.dev/schemas/workflow.schema.json`
-- Required: `id`, `name`, `version`, `status`, `nodes`, `edges`, `createdAt`, `updatedAt`
-- `id`: `^[a-zA-Z0-9_-]{3,64}$`; `name`: 1–120 chars; `description`: optional ≤2000
-- `version`: integer ≥ 1; `status`: `draft | published | archived`
-- `nodes`: minItems 1; each node requires `id`, `componentId`, `x`, `y`, `params`
-  (`additionalProperties: false` — so `parent` from the API model is outside the schema today)
-- `edges`: each requires `id`, `source`, `target` (no `kind`/`slot` in the schema yet)
-- `metadata`: free object; `createdAt`/`updatedAt`: date-time
+- Required: `id`, `name`, `nodes`, `edges`. Optional: `$schema`, `description` (≤2000, may be
+  null), `version` (integer ≥ 1), `status` (`draft | published | archived`), `durable`,
+  `metadata` (free object), `createdAt`/`updatedAt` (date-time) — the API owns the last five.
+- `id`: `^[a-zA-Z0-9_-]{3,64}$`; `name`: 1–120 chars.
+- `nodes`: minItems 1; each requires `id`, `componentId`, `params`; optional `x`, `y` (nested
+  providers have none), `parent` (container id), `retry`, `timeoutS`, `onError`.
+- `edges`: each requires `id` (`^[a-zA-Z0-9_-]{1,64}$`, so the editor's `e1` is valid), `source`,
+  `target`; optional `kind` (`data | error | config`), `slot`, `when`.
+- `additionalProperties: false` on the document, nodes and edges.
 
-The worker/API models (`WorkflowNode`, `WorkflowEdge`, `WorkflowDefinition`) are a superset of
-this schema: they add `parent` (nested provider children) and edge `kind`/`slot`. Keep schema and
-models in sync when evolving shapes (see [versioning rules](../../packages/workflow-spec/versioning.md)).
+Since XP-9 the schema matches what the editor writes and what the API's Pydantic models accept
+(`WorkflowNode`, `WorkflowEdge`, `WorkflowCreateRequest`). The change only loosened rules, so every
+previously valid document is still valid. `apps/api/tests/test_workflow_spec_contract.py` pins
+the schema's node/edge fields to the models and validates every file in `examples/`. Keep them in
+sync when evolving shapes (see [versioning rules](../../packages/workflow-spec/versioning.md)).
+The Import/Export tab validates against this file in the browser.
 
 ## Run Events Schema (`run-events.schema.json`)
 
@@ -55,6 +60,16 @@ interface RunEvent      { runId; type; nodeId?; payload?; timestamp; traceId? }
 ```
 
 (`RunRecord.status`: `queued | running | succeeded | failed | cancelled`.)
+
+## Persona Examples (`examples/personas/`)
+
+Reference workflows for a chat persona (see the [persona guide](../guides/persona-workflows.md)):
+`traffic-report-qa.workflow.json` (main workflow: Knowledge Base → Prompt → LLM),
+`traffic-gauge-weather.workflow.json` (gauge: geocode → forecast → JSON Transform → Schema
+Validate, no LLM) and sample knowledge files in `knowledge/`. `ppt-template-fill`,
+`ppt-briefing-research`, `ppt-report`, `web-research` and `text2sql-db` are covered in
+[documents, data and web search](../guides/documents-data-search.md). Each declares
+`"$schema": "../../workflow.schema.json"` for editor validation.
 
 ## Example Workflow (`examples/basic-workflow.json`)
 

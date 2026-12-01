@@ -36,10 +36,10 @@ docker compose --profile core up -d --build
 
 Core endpoints:
 
-- Web: `http://localhost:4173`
-- API: `http://localhost:8000/health`
-- Temporal UI: `http://localhost:8081`
-- LiteLLM: `http://localhost:4000`
+- Web: `http://localhost:10100`
+- API: `http://localhost:10101/health`
+- Temporal UI: `http://localhost:10106`
+- LiteLLM: `http://localhost:10107`
 
 ## 3) Start observability profile (optional)
 
@@ -49,9 +49,9 @@ docker compose --profile core --profile observability up -d
 
 Observability endpoints:
 
-- Grafana: `http://localhost:3000`
-- Prometheus: `http://localhost:9090`
-- Langfuse: `http://localhost:3001`
+- Grafana: `http://localhost:10111`
+- Prometheus: `http://localhost:10110`
+- Langfuse: `http://localhost:10109`
 
 ## 4) Verify runtime health
 
@@ -83,7 +83,7 @@ missing database fail immediately instead, since no amount of waiting fixes them
 
 Running the API **outside** compose against the compose database: keep the
 database's published port and point at it directly —
-`DATABASE_URL=postgresql://xflows:xflows_dev_password@localhost:5432/xflows`.
+`DATABASE_URL=postgresql://xflows:xflows_dev_password@localhost:10103/xflows`.
 For a throwaway instance with no database at all, `PERSISTENCE_MODE=memory`
 starts the API with an in-memory store (nothing survives a restart).
 

@@ -4,7 +4,10 @@ import {
   STATUS_META,
   XFLOWS_ICONS,
   getComponentMeta,
+  isParamVisible,
 } from "../catalog/catalog-meta";
+import { textParamValue } from "./textParamValue";
+import FileParamField from "./FileParamField";
 
 function PropertiesPanel({ node, onSave }) {
   const meta = getComponentMeta(node.componentId);
@@ -40,11 +43,12 @@ function PropertiesPanel({ node, onSave }) {
   const color = CATEGORY_COLORS[meta.category];
   const status = STATUS_META[meta.status] || STATUS_META.planned;
 
-  const update = (key, value) => {
-    const next = { ...vals, [key]: value };
+  const updateMany = (patch) => {
+    const next = { ...vals, ...patch };
     setVals(next);
     onSave(next, options);
   };
+  const update = (key, value) => updateMany({ [key]: value });
 
   const updateOption = (key, value) => {
     const nextOptions =
@@ -75,7 +79,7 @@ function PropertiesPanel({ node, onSave }) {
       {meta.statusNote && <div className="wf-props-note">{meta.statusNote}</div>}
       <div className="wf-props-body">
         {(meta.params || []).length === 0 && <div className="wf-empty-mini">No parameters.</div>}
-        {(meta.params || []).map((param) => (
+        {(meta.params || []).filter((param) => isParamVisible(param, vals)).map((param) => (
           <div className="wf-field" key={param.name}>
             <label>
               <span className="wf-field-name">{param.name}</span>
@@ -116,9 +120,12 @@ function PropertiesPanel({ node, onSave }) {
             {param.type === "textarea" && (
               <textarea
                 rows={4}
-                value={vals[param.name] ?? ""}
+                value={textParamValue(vals[param.name])}
                 onChange={(event) => update(param.name, event.target.value)}
               />
+            )}
+            {param.type === "file" && (
+              <FileParamField param={param} values={vals} onChange={updateMany} />
             )}
             {param.type === "bool" && (
               <label className="wf-toggle">

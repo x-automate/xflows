@@ -208,6 +208,22 @@ class EngineRegistryTests(unittest.IsolatedAsyncioTestCase):
         # rest of the branch has something to work with.
         self.assertEqual(result["value"], "triage stage: IfElse (gate) failed: boom")
 
+    async def test_error_log_reports_the_first_error_of_a_cascade(self) -> None:
+        # Several error edges into one ErrorLog: the envelopes arrive as items,
+        # in edge order, and the first is the failure that started it.
+        registry = create_default_registry()
+        node = {"id": "n_err", "componentId": "ErrorLog", "params": {}}
+        payload = {
+            "value": "",
+            "items": [
+                {"value": "", "error": {"message": "geocode 404", "nodeId": "api_geo", "componentId": "ApiCaller"}},
+                {"value": "", "error": {"message": "bad lat", "nodeId": "api_forecast", "componentId": "ApiCaller"}},
+            ],
+        }
+        result = await registry.dispatch(node=node, input_payload=payload, context=_context())
+        self.assertEqual(result["value"], "ApiCaller (api_geo) failed: geocode 404")
+        self.assertEqual(result["errorLog"]["failedNodeId"], "api_geo")
+
     async def test_error_log_passes_through_on_a_data_edge(self) -> None:
         registry = create_default_registry()
         node = {"id": "n_err2", "componentId": "ErrorLog", "params": {}}

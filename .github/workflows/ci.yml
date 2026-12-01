@@ -45,6 +45,8 @@ jobs:
       - name: Unit tests (api)
         working-directory: apps/api
         run: python -m pytest tests -q
+        env:
+          XFLOW_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/xflows
       - name: Unit tests (workers)
         run: pytest apps/workers/tests -q
         env:

@@ -21,21 +21,21 @@ This is the end-to-end architecture of XFlows as implemented today. Companion do
 
 ```mermaid
 flowchart LR
-  user[User / Browser] --> web[Web App<br/>apps/web :4173]
-  web -->|REST + SSE| api[FastAPI Gateway<br/>apps/api :8000]
-  api -->|start workflow| temporal[Temporal Server<br/>:7233]
-  temporal -->|poll task queue| worker[Temporal Worker<br/>apps/workers :9464 metrics]
+  user[User / Browser] --> web[Web App<br/>apps/web :10100]
+  web -->|REST + SSE| api[FastAPI Gateway<br/>apps/api :10101]
+  api -->|start workflow| temporal[Temporal Server<br/>:7233 · host 10105]
+  temporal -->|poll task queue| worker[Temporal Worker<br/>apps/workers :10102 metrics]
   worker -->|POST internal events| api
-  worker --> litellm[LiteLLM<br/>:4000]
+  worker --> litellm[LiteLLM<br/>:4000 · host 10107]
   litellm --> openai[OpenAI]
   litellm --> vllm[vLLM]
   litellm --> ollama[Ollama]
-  api --> pg[(Postgres :5432)]
-  api --> redis[(Redis :6379)]
-  worker --> langfuse[Langfuse :3001]
-  api --> prom[Prometheus :9090]
+  api --> pg[(Postgres :5432 · host 10103)]
+  api --> redis[(Redis :6379 · host 10104)]
+  worker --> langfuse[Langfuse :3000 · host 10109]
+  api --> prom[Prometheus :9090 · host 10110]
   worker --> prom
-  prom --> grafana[Grafana :3000]
+  prom --> grafana[Grafana :3000 · host 10111]
 ```
 
 ## Service Boundaries
@@ -138,9 +138,8 @@ raw graph (React-Flow style)
 
 ## Extensibility Points
 
-- **New node type** — implement a `BaseNodeExecutor`, register it in both
-  `apps/api/app/nodes/factory.py` and `apps/workers/app/nodes/factory.py`, add tests, and add it
-  to `node-registry.json`. Full guide:
+- **New node type** — implement a `BaseNodeExecutor` in `packages/xflows-engine`, register it in
+  `xflows_engine/factory.py`, add tests, and add it to `node-registry.json`. Full guide:
   [Generic nodes backend](generic-nodes-backend.md#how-to-add-a-new-node-type).
 - **New provider backend** — register the model alias in `deploy/docker/litellm_config.yaml`;
   client-side nothing changes (model names are sent verbatim).
@@ -151,7 +150,7 @@ raw graph (React-Flow style)
 ## Security Posture (current)
 
 - No user-facing authentication yet; CORS restricted to configured origins
-  (`CORS_ORIGINS`, default localhost:4173).
+  (`CORS_ORIGINS`, default localhost:10100).
 - The only protected endpoint is the internal worker callback
   (`x-internal-token` header ↔ `INTERNAL_API_TOKEN`); unset token disables the check.
 - Secrets live in project `configs` (stored server-side in Postgres) and service env vars.

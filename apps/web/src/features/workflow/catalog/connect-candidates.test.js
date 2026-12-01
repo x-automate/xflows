@@ -132,6 +132,11 @@ describe("a config wire", () => {
     expect(ids(candidates(pending).onCanvas)).toEqual([]);
   });
 
+  it("never offers Knowledge Base for the memory slot, where it would be inert", () => {
+    const pending = { anchorId: "llm", direction: "reverse", kind: "config", slot: "memory" };
+    expect(componentIds(candidates(pending).create)).not.toContain("KnowledgeBase");
+  });
+
   it("offers the tracer already on the canvas for the tracer slot", () => {
     const pending = {
       anchorId: "llm",

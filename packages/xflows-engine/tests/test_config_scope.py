@@ -68,7 +68,7 @@ class ScopedRuntimeConfigTests(unittest.TestCase):
     def test_bearing_set_is_frozen_and_complete(self) -> None:
         self.assertEqual(
             SECRET_BEARING_COMPONENTS,
-            frozenset({"LLM", "LiteLLM", "ChatOllama", "AgentLoop", "HttpRequest", "ApiCaller"}),
+            frozenset({"LLM", "LiteLLM", "ChatOllama", "AgentLoop", "HttpRequest", "ApiCaller", "DatabaseQuery", "VectorSearch"}),
         )
 
 

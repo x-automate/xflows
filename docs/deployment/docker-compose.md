@@ -18,23 +18,24 @@ docker compose --profile core --profile observability up -d
 
 | Service | Image / Build | Port(s) | Depends on (healthy) | Notes |
 |---|---|---|---|---|
-| `postgres` | `postgres:16-alpine` | 5432 | — | creds/db from env; volume `postgres_data`; `pg_isready` healthcheck |
-| `redis` | `redis:7-alpine` | 6379 | — | `--appendonly yes`; volume `redis_data`; ping healthcheck |
-| `temporal` | `temporalio/auto-setup:1.25.2` | 7233 | postgres | auto-setup against Postgres |
-| `temporal-ui` | `temporalio/ui:2.31.2` | 8081 | — | points at `temporal:7233` |
-| `litellm` | `ghcr.io/berriai/litellm:main-stable` | 4000 | redis | mounts `litellm_config.yaml` read-only; env `LITELLM_MASTER_KEY`, `OPENAI_API_KEY` |
-| `api` | build `apps/api` | 8000 | postgres, redis (+ temporal started) | healthcheck `GET /health`; full env in [configuration](../reference/configuration.md#api-appsapi) |
-| `worker` | build `apps/workers` | 9464 (metrics) | api (healthy), litellm + temporal (started) | polls `xflows-workflows`; `LITELLM_API_KEY=$LITELLM_MASTER_KEY` |
-| `web` | build `apps/web` (build arg `VITE_API_BASE_URL`) | 4173 | api (healthy) | static bundle served by `serve` |
+| `postgres` | `postgres:16-alpine` | 10103 → 5432 | — | creds/db from env; volume `postgres_data`; `pg_isready` healthcheck |
+| `redis` | `redis:7-alpine` | 10104 → 6379 | — | `--appendonly yes`; volume `redis_data`; ping healthcheck |
+| `temporal` | `temporalio/auto-setup:1.25.2` | 10105 → 7233 | postgres | auto-setup against Postgres |
+| `temporal-ui` | `temporalio/ui:2.31.2` | 10106 → 8081 | — | points at `temporal:7233` |
+| `litellm` | `ghcr.io/berriai/litellm:main-stable` | 10107 → 4000 | redis | mounts `litellm_config.yaml` read-only; env `LITELLM_MASTER_KEY`, `OPENAI_API_KEY` |
+| `searxng` | `searxng/searxng:2026.5.31-7159b8aed` | 127.0.0.1:10108 → 8080 | — | web search for Web Search nodes; mounts `searxng/settings.yml` (JSON format on, limiter off); secret from `SEARXNG_SECRET` |
+| `api` | build `apps/api` | 10101 | postgres, redis (+ temporal started) | healthcheck `GET /health`; full env in [configuration](../reference/configuration.md#api-appsapi) |
+| `worker` | build `apps/workers` | 10102 (metrics) | api (healthy), litellm + temporal (started) | polls `xflows-workflows`; `LITELLM_API_KEY=$LITELLM_MASTER_KEY` |
+| `web` | build `apps/web` (build arg `VITE_API_BASE_URL`) | 10100 | api (healthy) | static bundle served by `serve` |
 
 ## Services (observability profile)
 
 | Service | Image | Port(s) | Notes |
 |---|---|---|---|
-| `clickhouse` | `clickhouse/clickhouse-server:24.8-alpine` | 8123, 9000 | Langfuse v2 storage; volume `clickhouse_data` |
-| `langfuse` | `langfuse/langfuse:2` | **3001 → 3000** | Postgres + Redis + ClickHouse wired; seeds org/project `xflows` via `LANGFUSE_INIT_*` keys; telemetry off |
-| `prometheus` | `prom/prometheus:v2.54.1` | 9090 | scrapes `api:8000/metrics` and `worker:9464/metrics` (15s interval); loads `prometheus-alerts.yml` |
-| `grafana` | `grafana/grafana:11.2.2` | 3000 | admin creds from env; volume `grafana_data` |
+| `clickhouse` | `clickhouse/clickhouse-server:24.8-alpine` | 10112 → 8123, 10113 → 9000 | Langfuse v2 storage; volume `clickhouse_data` |
+| `langfuse` | `langfuse/langfuse:2` | **10109 → 3000** | Postgres + Redis + ClickHouse wired; seeds org/project `xflows` via `LANGFUSE_INIT_*` keys; telemetry off |
+| `prometheus` | `prom/prometheus:v2.54.1` | 10110 → 9090 | scrapes `api:10101/metrics` and `worker:10102/metrics` (15s interval); loads `prometheus-alerts.yml` |
+| `grafana` | `grafana/grafana:11.2.2` | 10111 → 3000 | admin creds from env; volume `grafana_data` |
 
 Volumes: `postgres_data`, `redis_data`, `clickhouse_data`, `grafana_data`.
 
@@ -56,8 +57,8 @@ All services share the default compose network and use service DNS names:
 
 - Web → API: `VITE_API_BASE_URL` (baked into the bundle at build time).
 - API → services: `postgres:5432`, `redis:6379`, `temporal:7233`.
-- Worker → API: `API_BASE_URL=http://api:8000`; → LiteLLM: `LITELLM_BASE_URL=http://litellm:4000`.
-- From the host, browser-side API calls hit `http://localhost:8000` — keep
+- Worker → API: `API_BASE_URL=http://api:10101`; → LiteLLM: `LITELLM_BASE_URL=http://litellm:4000`.
+- From the host, browser-side API calls hit `http://localhost:10101` — keep
   `CORS_ORIGINS`/`VITE_API_BASE_URL` aligned with how users reach the API.
 
 ## Prometheus Rules
@@ -106,7 +107,7 @@ Every variable's meaning: [configuration reference](../reference/configuration.m
 
 - Replace default credentials before exposing anything beyond localhost.
 - Health verification: `docker compose ps`, `docker compose logs api/worker --tail=100`,
-  `curl localhost:8000/health`.
+  `curl localhost:10101/health`.
 - Backups: daily `pg_dump` of the `xflows` DB (keep ≥7 snapshots); rehearse restores; prune
   `run_events` per your retention window. Treat Redis as ephemeral. Details in the
   [runbook](../runbooks/deploy-single-vm.md#6-backup-and-retention).

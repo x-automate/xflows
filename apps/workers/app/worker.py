@@ -24,7 +24,7 @@ from .workflows import (
 
 
 async def run_worker() -> None:
-    start_http_server(9464)
+    start_http_server(10102)
     client = await Client.connect(
         settings.temporal_host_port,
         namespace=settings.temporal_namespace,

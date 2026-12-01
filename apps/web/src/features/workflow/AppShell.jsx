@@ -11,6 +11,7 @@ import { getComponentMeta } from "./catalog/catalog-meta";
 import { checkConnection } from "./catalog/connection-rules";
 import { getUnsupportedComponents } from "./catalog/execution-map";
 import { useWorkflowValidation } from "./hooks/useWorkflowValidation";
+import { createNote, withNotes } from "./notes";
 import Canvas from "./components/Canvas";
 import ComponentPanel from "./components/ComponentPanel";
 import ParamModal from "./components/ParamModal";
@@ -60,13 +61,14 @@ const STARTER = () => {
       { id: "e2", source: b, target: llm, kind: "data" },
       { id: "e3", source: llm, target: d, kind: "data" },
     ],
+    notes: [],
   };
 };
 
 function WorkflowAppShell({ projectId, readOnly = false, autoReplay = false, liveRunId = null }) {
-  const [{ nodes, edges }, setGraph] = useState(() => {
+  const [{ nodes, edges, notes }, setGraph] = useState(() => {
     const graph = projectId ? getProject(projectId)?.graph : null;
-    return graph || STARTER();
+    return graph ? withNotes(graph) : STARTER();
   });
   const [selected, setSelected] = useState(null);
   const [editingNode, setEditingNode] = useState(null);
@@ -86,29 +88,30 @@ function WorkflowAppShell({ projectId, readOnly = false, autoReplay = false, liv
 
   useEffect(() => {
     if (projectId && !readOnly) {
-      updateProjectGraph(projectId, { nodes, edges });
+      updateProjectGraph(projectId, { nodes, edges, notes });
       const timer = setTimeout(() => {
-        updateProjectApi(projectId, { graph: { nodes, edges } }).catch(() => {
+        updateProjectApi(projectId, { graph: { nodes, edges, notes } }).catch(() => {
           // Local draft remains available if API sync fails.
         });
       }, 500);
       return () => clearTimeout(timer);
     }
     return undefined;
-  }, [projectId, readOnly, nodes, edges]);
+  }, [projectId, readOnly, nodes, edges, notes]);
 
   const flash = (msg, kind = "ok") => {
     setToast({ msg, kind });
     setTimeout(() => setToast(null), 1800);
   };
 
+  /** Callers that only touch nodes and edges keep the notes as they are. */
   const commit = (next) => {
     if (readOnly) return;
     setHistory((current) => ({
-      past: [...current.past, { nodes, edges }].slice(-50),
+      past: [...current.past, { nodes, edges, notes }].slice(-50),
       future: [],
     }));
-    setGraph(next);
+    setGraph({ notes, ...next });
   };
 
   const undo = () => {
@@ -119,7 +122,7 @@ function WorkflowAppShell({ projectId, readOnly = false, autoReplay = false, liv
       setGraph(prev);
       return {
         past: current.past.slice(0, -1),
-        future: [{ nodes, edges }, ...current.future],
+        future: [{ nodes, edges, notes }, ...current.future],
       };
     });
   };
@@ -131,7 +134,7 @@ function WorkflowAppShell({ projectId, readOnly = false, autoReplay = false, liv
       const next = current.future[0];
       setGraph(next);
       return {
-        past: [...current.past, { nodes, edges }],
+        past: [...current.past, { nodes, edges, notes }],
         future: current.future.slice(1),
       };
     });
@@ -177,6 +180,37 @@ function WorkflowAppShell({ projectId, readOnly = false, autoReplay = false, liv
       x: 60 + nodes.length * 30,
       y: 80 + nodes.length * 30,
     });
+
+  const addNoteAt = (pos) => {
+    if (readOnly) return;
+    const note = createNote(pos);
+    commit({ nodes, edges, notes: [...notes, note] });
+    setSelected(note.id);
+  };
+
+  const addNoteQuick = () =>
+    addNoteAt({ x: 60 + notes.length * 30, y: 40 + notes.length * 30 });
+
+  /**
+   * `history: false` is for the many small steps of a drag or of typing; the
+   * canvas sends `true` on the first one so the whole gesture undoes at once.
+   */
+  const changeNote = (id, patch, { history = true } = {}) => {
+    if (readOnly) return;
+    const apply = (list) =>
+      list.map((note) => (note.id === id ? { ...note, ...patch } : note));
+    if (history) {
+      commit({ nodes, edges, notes: apply(notes) });
+    } else {
+      setGraph((current) => ({ ...current, notes: apply(current.notes) }));
+    }
+  };
+
+  const deleteNote = (id) => {
+    if (readOnly) return;
+    commit({ nodes, edges, notes: notes.filter((note) => note.id !== id) });
+    setSelected(null);
+  };
 
   const moveNode = (id, pos) => {
     if (readOnly) return;
@@ -264,7 +298,9 @@ function WorkflowAppShell({ projectId, readOnly = false, autoReplay = false, liv
   const deleteSelected = useCallback(() => {
     if (readOnly) return;
     if (!selected) return;
-    if (edges.some((edge) => edge.id === selected)) {
+    if (notes.some((note) => note.id === selected)) {
+      commit({ nodes, edges, notes: notes.filter((note) => note.id !== selected) });
+    } else if (edges.some((edge) => edge.id === selected)) {
       commit({ nodes, edges: edges.filter((edge) => edge.id !== selected) });
     } else {
       const toRemove = new Set([
@@ -279,11 +315,21 @@ function WorkflowAppShell({ projectId, readOnly = false, autoReplay = false, liv
       });
     }
     setSelected(null);
-  }, [readOnly, selected, nodes, edges]);
+  }, [readOnly, selected, nodes, edges, notes]);
 
   const duplicateSelected = () => {
     if (readOnly) return;
     if (!selected) return;
+    const note = notes.find((item) => item.id === selected);
+    if (note) {
+      const copy = createNote(
+        { x: note.x + 32, y: note.y + 32 },
+        { w: note.w, h: note.h, text: note.text, color: note.color }
+      );
+      commit({ nodes, edges, notes: [...notes, copy] });
+      setSelected(copy.id);
+      return;
+    }
     const node = nodes.find((item) => item.id === selected);
     if (!node) return;
     const copy = {
@@ -316,14 +362,14 @@ function WorkflowAppShell({ projectId, readOnly = false, autoReplay = false, liv
 
   const clearAll = () => {
     if (readOnly) return;
-    if (nodes.length === 0) return;
+    if (nodes.length === 0 && notes.length === 0) return;
     if (!window.confirm("Clear the entire canvas?")) return;
-    commit({ nodes: [], edges: [] });
+    commit({ nodes: [], edges: [], notes: [] });
     setSelected(null);
   };
 
   const saveJson = () => {
-    const blob = new Blob([JSON.stringify({ nodes, edges }, null, 2)], {
+    const blob = new Blob([JSON.stringify({ nodes, edges, notes }, null, 2)], {
       type: "application/json",
     });
     const url = URL.createObjectURL(blob);
@@ -343,7 +389,7 @@ function WorkflowAppShell({ projectId, readOnly = false, autoReplay = false, liv
       try {
         const data = JSON.parse(reader.result);
         if (Array.isArray(data.nodes) && Array.isArray(data.edges)) {
-          commit({ nodes: data.nodes, edges: data.edges });
+          commit(withNotes({ nodes: data.nodes, edges: data.edges, notes: data.notes }));
           flash("Workflow loaded");
         }
       } catch {
@@ -757,7 +803,12 @@ function WorkflowAppShell({ projectId, readOnly = false, autoReplay = false, liv
       <div className={`wf-main${readOnly ? " wf-main-view" : ""}`}>
         <div className="wf-left-half">
           {!readOnly && (
-            <ComponentPanel onAddNode={addNodeQuick} query={query} setQuery={setQuery} />
+            <ComponentPanel
+              onAddNode={addNodeQuick}
+              onAddNote={addNoteQuick}
+              query={query}
+              setQuery={setQuery}
+            />
           )}
           <div className="wf-canvas-host">
             <Canvas
@@ -776,6 +827,11 @@ function WorkflowAppShell({ projectId, readOnly = false, autoReplay = false, liv
                 setTimeout(deleteSelected, 0);
               }}
               onOpenParams={(id) => setEditingNode(id)}
+              notes={notes}
+              readOnly={readOnly}
+              onNoteAdd={addNoteAt}
+              onNoteChange={changeNote}
+              onNoteDelete={deleteNote}
             />
           </div>
         </div>

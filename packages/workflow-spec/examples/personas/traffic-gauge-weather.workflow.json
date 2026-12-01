@@ -1,0 +1,228 @@
+{
+  "$schema": "../../workflow.schema.json",
+  "id": "wf_traffic_gauge_weather",
+  "name": "Traffic report gauge: weather forecast",
+  "description": "Gauge-data workflow for the Traffic persona's right panel. Input: the gauge arguments {day, location}. Geocodes the location (failing clearly when it is unknown), fetches the Open-Meteo forecast for that day, maps it deterministically to the gauge `run` object and validates it. Any failure returns a status:error envelope instead. No LLM.",
+  "version": 1,
+  "status": "draft",
+  "nodes": [
+    {
+      "id": "inp_args",
+      "componentId": "Input",
+      "x": 40,
+      "y": 220,
+      "params": {}
+    },
+    {
+      "id": "api_geo",
+      "componentId": "ApiCaller",
+      "x": 220,
+      "y": 120,
+      "params": {
+        "method": "GET",
+        "url": "https://geocoding-api.open-meteo.com/v1/search?name={input.location|default:Dubai|url}&count=1&language=en&format=json",
+        "headers": "",
+        "body": "",
+        "responseType": "json"
+      },
+      "retry": {
+        "attempts": 3
+      },
+      "timeoutS": 20
+    },
+    {
+      "id": "chk_location",
+      "componentId": "SchemaValidate",
+      "x": 400,
+      "y": 120,
+      "params": {
+        "schema": "{\n  \"type\": \"object\",\n  \"required\": [\n    \"results\"\n  ],\n  \"properties\": {\n    \"results\": {\n      \"type\": \"array\",\n      \"minItems\": 1,\n      \"items\": {\n        \"type\": \"object\",\n        \"required\": [\n          \"latitude\",\n          \"longitude\"\n        ]\n      }\n    }\n  }\n}",
+        "outputSchema": ""
+      }
+    },
+    {
+      "id": "api_forecast",
+      "componentId": "ApiCaller",
+      "x": 580,
+      "y": 220,
+      "params": {
+        "method": "GET",
+        "url": "https://api.open-meteo.com/v1/forecast?latitude={nodes.chk_location.results.0.latitude}&longitude={nodes.chk_location.results.0.longitude}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,weather_code,wind_speed_10m_max&timezone=auto&forecast_days={nodes.inp_args.day|default:0|add:1}",
+        "headers": "",
+        "body": "",
+        "responseType": "json"
+      },
+      "retry": {
+        "attempts": 3
+      },
+      "timeoutS": 20
+    },
+    {
+      "id": "map_run",
+      "componentId": "JsonTransform",
+      "x": 760,
+      "y": 220,
+      "params": {
+        "template": "{\n  \"status\": \"ok\",\n  \"payload\": {\n    \"max\": 50,\n    \"kind\": \"metric\",\n    \"unit\": \"°C\",\n    \"delta\": {\"value\": \"now {nodes.api_forecast.current.temperature_2m|round}°C\", \"direction\": \"neutral\"},\n    \"label\": \"{nodes.inp_args.location|default:Dubai} · forecast high\",\n    \"value\": {nodes.api_forecast.daily.temperature_2m_max.-1},\n    \"caption\": \"{nodes.api_forecast.daily.weather_code.-1|lookup:wmo|default:Unknown conditions} · low {nodes.api_forecast.daily.temperature_2m_min.-1|round}°C · wind to {nodes.api_forecast.daily.wind_speed_10m_max.-1|round} km/h · Open-Meteo forecast for {nodes.api_forecast.daily.time.-1}\"\n  },\n  \"error\": null,\n  \"fetchedAt\": {now|tz:$nodes.api_forecast.utc_offset_seconds},\n  \"stale\": false\n}",
+        "lookups": "{\"wmo\": {\"0\": \"Clear sky\", \"1\": \"Mainly clear\", \"2\": \"Partly cloudy\", \"3\": \"Overcast\", \"45\": \"Fog\", \"48\": \"Freezing fog\", \"51\": \"Light drizzle\", \"53\": \"Drizzle\", \"55\": \"Dense drizzle\", \"56\": \"Freezing drizzle\", \"57\": \"Freezing drizzle\", \"61\": \"Light rain\", \"63\": \"Rain\", \"65\": \"Heavy rain\", \"66\": \"Freezing rain\", \"67\": \"Freezing rain\", \"71\": \"Light snow\", \"73\": \"Snow\", \"75\": \"Heavy snow\", \"77\": \"Snow grains\", \"80\": \"Rain showers\", \"81\": \"Rain showers\", \"82\": \"Violent rain showers\", \"85\": \"Snow showers\", \"86\": \"Snow showers\", \"95\": \"Thunderstorm\", \"96\": \"Thunderstorm with hail\", \"99\": \"Thunderstorm with hail\"}}"
+      }
+    },
+    {
+      "id": "val_run",
+      "componentId": "SchemaValidate",
+      "x": 940,
+      "y": 220,
+      "params": {
+        "schema": "{\n  \"type\": \"object\",\n  \"required\": [\n    \"status\",\n    \"payload\",\n    \"error\",\n    \"fetchedAt\",\n    \"stale\"\n  ],\n  \"properties\": {\n    \"status\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"ok\"\n      ]\n    },\n    \"payload\": {\n      \"type\": \"object\",\n      \"required\": [\n        \"max\",\n        \"kind\",\n        \"unit\",\n        \"delta\",\n        \"label\",\n        \"value\",\n        \"caption\"\n      ],\n      \"properties\": {\n        \"max\": {\n          \"type\": \"number\"\n        },\n        \"kind\": {\n          \"type\": \"string\",\n          \"enum\": [\n            \"metric\"\n          ]\n        },\n        \"unit\": {\n          \"type\": \"string\"\n        },\n        \"delta\": {\n          \"type\": \"object\",\n          \"required\": [\n            \"value\",\n            \"direction\"\n          ],\n          \"properties\": {\n            \"value\": {\n              \"type\": \"string\"\n            },\n            \"direction\": {\n              \"type\": \"string\",\n              \"enum\": [\n                \"up\",\n                \"down\",\n                \"neutral\"\n              ]\n            }\n          }\n        },\n        \"label\": {\n          \"type\": \"string\",\n          \"minLength\": 1\n        },\n        \"value\": {\n          \"type\": \"number\"\n        },\n        \"caption\": {\n          \"type\": \"string\",\n          \"minLength\": 1\n        }\n      }\n    },\n    \"error\": {\n      \"type\": \"null\"\n    },\n    \"fetchedAt\": {\n      \"type\": \"string\",\n      \"minLength\": 20\n    },\n    \"stale\": {\n      \"type\": \"boolean\"\n    }\n  }\n}",
+        "outputSchema": ""
+      }
+    },
+    {
+      "id": "out_run",
+      "componentId": "Output",
+      "x": 1120,
+      "y": 220,
+      "params": {}
+    },
+    {
+      "id": "log_fail",
+      "componentId": "ErrorLog",
+      "x": 760,
+      "y": 420,
+      "params": {
+        "level": "error",
+        "message": "weather gauge failed",
+        "fields": "{\"persona\":\"traffic\",\"gauge\":\"pwg_vip_protection_weather\"}",
+        "includeInput": false,
+        "rethrow": false
+      }
+    },
+    {
+      "id": "map_err",
+      "componentId": "JsonTransform",
+      "x": 940,
+      "y": 420,
+      "params": {
+        "template": "{\"status\": \"error\", \"payload\": null, \"error\": {input}, \"fetchedAt\": {now|tz:+04:00}, \"stale\": true}",
+        "lookups": ""
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_inp_geo",
+      "source": "inp_args",
+      "target": "api_geo",
+      "kind": "data"
+    },
+    {
+      "id": "e_geo_chk",
+      "source": "api_geo",
+      "target": "chk_location",
+      "kind": "data"
+    },
+    {
+      "id": "e_chk_fc",
+      "source": "chk_location",
+      "target": "api_forecast",
+      "kind": "data"
+    },
+    {
+      "id": "e_inp_fc",
+      "source": "inp_args",
+      "target": "api_forecast",
+      "kind": "data"
+    },
+    {
+      "id": "e_fc_map",
+      "source": "api_forecast",
+      "target": "map_run",
+      "kind": "data"
+    },
+    {
+      "id": "e_inp_map",
+      "source": "inp_args",
+      "target": "map_run",
+      "kind": "data"
+    },
+    {
+      "id": "e_map_val",
+      "source": "map_run",
+      "target": "val_run",
+      "kind": "data"
+    },
+    {
+      "id": "e_val_out",
+      "source": "val_run",
+      "target": "out_run",
+      "kind": "data"
+    },
+    {
+      "id": "e_geo_err",
+      "source": "api_geo",
+      "target": "log_fail",
+      "kind": "error"
+    },
+    {
+      "id": "e_chk_err",
+      "source": "chk_location",
+      "target": "log_fail",
+      "kind": "error"
+    },
+    {
+      "id": "e_fc_err",
+      "source": "api_forecast",
+      "target": "log_fail",
+      "kind": "error"
+    },
+    {
+      "id": "e_map_err",
+      "source": "map_run",
+      "target": "log_fail",
+      "kind": "error"
+    },
+    {
+      "id": "e_val_err",
+      "source": "val_run",
+      "target": "log_fail",
+      "kind": "error"
+    },
+    {
+      "id": "e_log_env",
+      "source": "log_fail",
+      "target": "map_err",
+      "kind": "data"
+    },
+    {
+      "id": "e_env_out",
+      "source": "map_err",
+      "target": "out_run",
+      "kind": "data"
+    }
+  ],
+  "metadata": {
+    "persona": "traffic",
+    "role": "persona-gauge",
+    "gauge": {
+      "id": "pwg_vip_protection_weather",
+      "title": "Weather forecast",
+      "subtitle": "Dubai · Open-Meteo",
+      "kind": "metric",
+      "arguments": {
+        "day": 0,
+        "location": "Dubai"
+      },
+      "refreshSeconds": 1800
+    },
+    "inputContract": "JSON text of the gauge arguments, e.g. {\"day\": 0, \"location\": \"Dubai\"}",
+    "outputContract": "JSON: the gauge `run` object {status, payload, error, fetchedAt, stale}",
+    "tags": [
+      "persona",
+      "traffic",
+      "gauge",
+      "weather"
+    ]
+  },
+  "createdAt": "2026-10-28T00:00:00Z",
+  "updatedAt": "2026-10-28T00:00:00Z"
+}

@@ -216,3 +216,65 @@ class ProjectSecretPutRequest(BaseModel):
 class ProjectSecretRecord(BaseModel):
     name: str
     updatedAt: datetime
+
+
+# --- Knowledge base (XP-6) ---
+KNOWLEDGE_COLLECTION_PATTERN = r"^[A-Za-z0-9_.-]{1,64}$"
+
+
+class KnowledgeDocumentCreateRequest(BaseModel):
+    """A text document sent as JSON. PDF, DOCX and PPTX files are not sent this way: they
+    are the raw request body of the same endpoint, with ``name`` and ``collection`` as
+    query parameters, and their text is extracted on upload (see app/document_text.py)."""
+
+    name: str = Field(min_length=1, max_length=200)
+    collection: str = Field(default="default", pattern=KNOWLEDGE_COLLECTION_PATTERN)
+    content: str
+    contentType: str = "text/plain"
+
+
+class KnowledgeDocumentRecord(BaseModel):
+    id: str
+    projectId: str
+    collection: str
+    name: str
+    contentType: str
+    sizeBytes: int
+    chunkCount: int
+    createdAt: datetime
+
+
+class KnowledgeSearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=4000)
+    collection: str = Field(default="default", pattern=KNOWLEDGE_COLLECTION_PATTERN)
+    topK: int = Field(default=4, ge=1, le=20)
+    minScore: float = 0.0
+
+
+class KnowledgeSearchResult(BaseModel):
+    docId: str
+    docName: str
+    chunkIndex: int
+    score: float
+    text: str
+
+
+# --- Project files: templates and generated documents ---
+class ProjectFileRecord(BaseModel):
+    id: str
+    projectId: str
+    runId: str | None = None
+    kind: str
+    name: str
+    contentType: str
+    sizeBytes: int
+    sha256: str
+    createdAt: datetime
+    # Download path, relative to the API's base URL.
+    url: str = ""
+
+
+# --- Publishing a project's workflow for external callers (XP-8) ---
+class ProjectPublishResponse(BaseModel):
+    workflow: WorkflowRecord
+    invokePath: str

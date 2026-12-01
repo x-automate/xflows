@@ -1,5 +1,7 @@
 import { NavLink, Navigate, Route, Routes } from "react-router-dom";
 import ProjectConfigs from "./pages/ProjectConfigs";
+import ProjectJson from "./pages/ProjectJson";
+import ProjectKnowledge from "./pages/ProjectKnowledge";
 import ProjectLayout from "./pages/ProjectLayout";
 import ProjectLogs from "./pages/ProjectLogs";
 import ProjectRun from "./pages/ProjectRun";
@@ -38,6 +40,8 @@ function App() {
             <Route path="flow" element={<WorkflowEditor />} />
             <Route path="flows" element={<Navigate to="../flow" replace />} />
             <Route path="configs" element={<ProjectConfigs />} />
+            <Route path="knowledge" element={<ProjectKnowledge />} />
+            <Route path="json" element={<ProjectJson />} />
             <Route path="trigger" element={<ProjectTriggers />} />
             <Route path="triggers" element={<Navigate to="../trigger" replace />} />
             <Route path="logs" element={<ProjectLogs />} />

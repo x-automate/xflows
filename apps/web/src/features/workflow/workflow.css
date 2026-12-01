@@ -1871,3 +1871,130 @@
   color: #3b82f6;
   background: #f0f7ff;
 }
+
+/* Sticky notes ---------------------------------------------------------- */
+
+.wf-note {
+  --note-bg: #fef9c3;
+  --note-bar: #fde68a;
+  --note-edge: #ca8a04;
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  background: var(--note-bg);
+  border: 1px solid var(--note-edge);
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+  cursor: grab;
+}
+
+.wf-note.selected {
+  outline: 2px solid #3b82f6;
+  outline-offset: 1px;
+}
+
+.wf-note-yellow { --note-bg: #fef9c3; --note-bar: #fde68a; --note-edge: #ca8a04; }
+.wf-note-blue   { --note-bg: #dbeafe; --note-bar: #bfdbfe; --note-edge: #2563eb; }
+.wf-note-green  { --note-bg: #dcfce7; --note-bar: #bbf7d0; --note-edge: #16a34a; }
+.wf-note-pink   { --note-bg: #fce7f3; --note-bar: #fbcfe8; --note-edge: #db2777; }
+.wf-note-purple { --note-bg: #ede9fe; --note-bar: #ddd6fe; --note-edge: #7c3aed; }
+
+.wf-note-bar {
+  flex: 0 0 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 4px 0 6px;
+  background: var(--note-bar);
+  border-radius: 5px 5px 0 0;
+  user-select: none;
+}
+
+.wf-note-colors {
+  display: flex;
+  gap: 4px;
+}
+
+.wf-note-swatch {
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: 1px solid var(--note-edge);
+  border-radius: 50%;
+  background: var(--note-bg);
+  cursor: pointer;
+}
+
+.wf-note-swatch.active {
+  box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--note-edge);
+}
+
+.wf-note-delete {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #475569;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.wf-note-delete:hover {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.wf-note-text {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  padding: 6px 8px 10px;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: #1f2937;
+  font: 12px/1.45 inherit;
+  font-family: inherit;
+  cursor: text;
+}
+
+.wf-note-text::placeholder {
+  color: #94a3b8;
+}
+
+.wf-note-text[readonly] {
+  cursor: default;
+}
+
+.wf-note-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  background: linear-gradient(
+    135deg,
+    transparent 0 55%,
+    var(--note-edge) 55% 62%,
+    transparent 62% 75%,
+    var(--note-edge) 75% 82%,
+    transparent 82%
+  );
+  opacity: 0.6;
+}
+
+.wf-cp-note {
+  border-left-color: #eab308;
+}
+
+.wf-cp-note-icon {
+  background: #fef9c3;
+  color: #a16207;
+  border-color: #eab308;
+}

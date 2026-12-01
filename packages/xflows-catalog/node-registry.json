@@ -31,6 +31,11 @@
       "bg": "#e8efff",
       "dot": "#3b82f6"
     },
+    "Knowledge": {
+      "fg": "#065f46",
+      "bg": "#e7f8ef",
+      "dot": "#10b981"
+    },
     "Router": {
       "fg": "#854d0e",
       "bg": "#fef7c8",
@@ -70,6 +75,16 @@
       "fg": "#3f3f46",
       "bg": "#faf5ff",
       "dot": "#a855f7"
+    },
+    "Database": {
+      "fg": "#1e3a8a",
+      "bg": "#dbeafe",
+      "dot": "#2563eb"
+    },
+    "Document": {
+      "fg": "#334155",
+      "bg": "#e2e8f0",
+      "dot": "#475569"
     }
   },
   "components": [
@@ -101,18 +116,26 @@
       "category": "Prompt",
       "kind": "transform",
       "icon": "prompt",
-      "desc": "Render a prompt by substituting {input} with the upstream value.",
+      "desc": "Render a prompt from template variables: {input}, {nodes.<id>}, {error}, {now}, {config.<key>} and filters.",
       "status": "working",
       "params": [
         {
           "name": "template",
           "type": "textarea",
-          "default": "Answer concisely:\n\n{input}"
+          "default": "Answer concisely:\n\n{input}",
+          "help": "Template variables: {input}, {input.path}, {nodes.<id>.path}, {error}, {now}, {run.id}, {config.<key>}; filters like |json |round |default:x |url |tz:+04:00."
         },
         {
           "name": "system",
           "type": "textarea",
-          "default": "You are a helpful assistant."
+          "default": "You are a helpful assistant.",
+          "help": "Template variables: {input}, {input.path}, {nodes.<id>.path}, {error}, {now}, {run.id}, {config.<key>}; filters like |json |round |default:x |url |tz:+04:00."
+        },
+        {
+          "name": "outputSchema",
+          "type": "textarea",
+          "default": "",
+          "help": "Optional JSON Schema for the next LLM's response; template variables allowed, e.g. {nodes.inspect.fillSchema}. An outputSchema set on the LLM wins."
         }
       ],
       "backendActivity": "xflows.execute_node"
@@ -280,6 +303,12 @@
           "help": "Leave empty to use the project's LiteLLM base URL (Configs tab)."
         },
         {
+          "name": "skipSslVerify",
+          "type": "bool",
+          "default": false,
+          "help": "Skip TLS certificate verification when calling LiteLLM. Only for internal endpoints with a private CA; traffic is still encrypted but not authenticated."
+        },
+        {
           "name": "max_tokens",
           "type": "number",
           "default": 512
@@ -314,7 +343,7 @@
           "label": "LiteLLM base URL",
           "type": "text",
           "required": true,
-          "default": "http://localhost:4000",
+          "default": "http://localhost:10107",
           "help": "Base URL for LiteLLM (without /v1/chat/completions), reachable from the worker container — localhost there is the worker itself."
         },
         {
@@ -334,39 +363,7 @@
       "category": "Tool",
       "kind": "tool",
       "icon": "http",
-      "desc": "Make an HTTP GET/POST request.",
-      "status": "partial",
-      "statusNote": "Sends method + URL only; headers, body, and auth are not supported yet (XF-09).",
-      "params": [
-        {
-          "name": "method",
-          "type": "select",
-          "options": [
-            "GET",
-            "POST"
-          ],
-          "default": "GET"
-        },
-        {
-          "name": "url",
-          "type": "text",
-          "default": "https://api.example.com/data"
-        },
-        {
-          "name": "body_uses_input",
-          "type": "bool",
-          "default": true
-        }
-      ],
-      "backendActivity": "xflows.execute_node"
-    },
-    {
-      "id": "ApiCaller",
-      "name": "API Caller",
-      "category": "Tool",
-      "kind": "tool",
-      "icon": "http",
-      "desc": "Call an external API endpoint.",
+      "desc": "Same as API Caller, plus body_uses_input: send the upstream value as the body.",
       "status": "working",
       "params": [
         {
@@ -384,7 +381,102 @@
         {
           "name": "url",
           "type": "text",
-          "default": "https://api.example.com/data"
+          "default": "https://api.example.com/data",
+          "help": "Request URL; takes template variables but not secrets, e.g. https://api.example.com/v1/items/{input.id|url}. Put query parameters in query."
+        },
+        {
+          "name": "query",
+          "type": "textarea",
+          "default": "",
+          "help": "JSON object of query parameters, URL-encoded for you and added to the URL, e.g. {\"q\": \"{input.city}\", \"limit\": 5}. A list repeats the key; secrets ({config.<key>}) allowed and shown as *** in logs."
+        },
+        {
+          "name": "body_uses_input",
+          "type": "bool",
+          "default": true,
+          "help": "When no body is set, send the upstream value as the body (POST/PUT/PATCH/DELETE)."
+        },
+        {
+          "name": "headers",
+          "type": "textarea",
+          "default": "",
+          "help": "JSON object; values take template variables and secrets, e.g. {\"Authorization\": \"Bearer {config.riskApiKey}\"} or \"Basic {config.basicAuthSecret|base64}\"."
+        },
+        {
+          "name": "body",
+          "type": "textarea",
+          "default": "",
+          "help": "Sent with POST/PUT/PATCH/DELETE; takes secrets. Starts with { or [ → JSON template (values escaped), sent as a form when Content-Type is application/x-www-form-urlencoded; otherwise text."
+        },
+        {
+          "name": "responseType",
+          "type": "select",
+          "options": [
+            "text",
+            "json",
+            "full"
+          ],
+          "default": "text",
+          "help": "text: the body as text. json: the parsed body. full: {status, ok, headers, body} and no failure on 4xx/5xx, so you can route on value.status."
+        }
+      ],
+      "backendActivity": "xflows.execute_node"
+    },
+    {
+      "id": "ApiCaller",
+      "name": "API Caller",
+      "category": "Tool",
+      "kind": "tool",
+      "icon": "http",
+      "desc": "Call any HTTP API: method, templated URL, query parameters, headers and body (with project secrets), text/JSON/full responses. Timeout and retries come from the node's policy.",
+      "status": "working",
+      "params": [
+        {
+          "name": "method",
+          "type": "select",
+          "options": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE"
+          ],
+          "default": "GET"
+        },
+        {
+          "name": "url",
+          "type": "text",
+          "default": "https://api.example.com/data",
+          "help": "Request URL; takes template variables but not secrets, e.g. https://api.example.com/v1/items/{input.id|url}. Put query parameters in query."
+        },
+        {
+          "name": "query",
+          "type": "textarea",
+          "default": "",
+          "help": "JSON object of query parameters, URL-encoded for you and added to the URL, e.g. {\"q\": \"{input.city}\", \"limit\": 5}. A list repeats the key; secrets ({config.<key>}) allowed and shown as *** in logs."
+        },
+        {
+          "name": "headers",
+          "type": "textarea",
+          "default": "",
+          "help": "JSON object; values take template variables and secrets, e.g. {\"Authorization\": \"Bearer {config.riskApiKey}\"} or \"Basic {config.basicAuthSecret|base64}\"."
+        },
+        {
+          "name": "body",
+          "type": "textarea",
+          "default": "",
+          "help": "Sent with POST/PUT/PATCH/DELETE; takes secrets. Starts with { or [ → JSON template (values escaped), sent as a form when Content-Type is application/x-www-form-urlencoded; otherwise text."
+        },
+        {
+          "name": "responseType",
+          "type": "select",
+          "options": [
+            "text",
+            "json",
+            "full"
+          ],
+          "default": "text",
+          "help": "text: the body as text. json: the parsed body. full: {status, ok, headers, body} and no failure on 4xx/5xx, so you can route on value.status."
         }
       ],
       "backendActivity": "xflows.execute_node"
@@ -446,20 +538,152 @@
     },
     {
       "id": "WebSearch",
-      "name": "Search",
+      "name": "Web Search",
       "category": "Tool",
       "kind": "tool",
       "icon": "search",
-      "desc": "Search tool wrapper.",
+      "desc": "Search the web through a SearXNG instance, or DuckDuckGo when none is configured. Returns cited results.",
       "status": "working",
       "params": [
         {
-          "name": "top_k",
+          "name": "query",
+          "type": "text",
+          "default": "{input}",
+          "help": "Template, e.g. {input.question|default:$input}."
+        },
+        {
+          "name": "topK",
           "type": "number",
-          "default": 3
+          "default": 5,
+          "help": "Results to return, 1-50."
+        },
+        {
+          "name": "provider",
+          "type": "select",
+          "options": [
+            "auto",
+            "searxng",
+            "duckduckgo"
+          ],
+          "default": "auto",
+          "help": "auto: SearXNG when an instance is configured, otherwise DuckDuckGo."
+        },
+        {
+          "name": "baseUrl",
+          "type": "text",
+          "default": "",
+          "visibleWhen": {
+            "provider": [
+              "auto",
+              "searxng"
+            ]
+          },
+          "help": "SearXNG URL. Empty uses the project's searxngBaseUrl (Configs tab), then the stack's instance."
+        },
+        {
+          "name": "categories",
+          "type": "text",
+          "default": "",
+          "visibleWhen": {
+            "provider": [
+              "auto",
+              "searxng"
+            ]
+          },
+          "help": "Comma-separated: general, news, science, it, images. Empty uses the instance's default."
+        },
+        {
+          "name": "engines",
+          "type": "text",
+          "default": "",
+          "visibleWhen": {
+            "provider": [
+              "auto",
+              "searxng"
+            ]
+          },
+          "help": "Comma-separated engines, e.g. wikipedia,bing. Empty uses the instance's default."
+        },
+        {
+          "name": "language",
+          "type": "text",
+          "default": "",
+          "visibleWhen": {
+            "provider": [
+              "auto",
+              "searxng"
+            ]
+          },
+          "help": "Language code such as en or ar; template variables allowed."
+        },
+        {
+          "name": "timeRange",
+          "type": "select",
+          "options": [
+            "",
+            "day",
+            "week",
+            "month",
+            "year"
+          ],
+          "default": "",
+          "visibleWhen": {
+            "provider": [
+              "auto",
+              "searxng"
+            ]
+          }
+        },
+        {
+          "name": "safeSearch",
+          "type": "select",
+          "options": [
+            "",
+            "0",
+            "1",
+            "2"
+          ],
+          "default": "",
+          "visibleWhen": {
+            "provider": [
+              "auto",
+              "searxng"
+            ]
+          },
+          "help": "0 off, 1 moderate, 2 strict. Empty uses the instance's default."
+        },
+        {
+          "name": "onEmpty",
+          "type": "select",
+          "options": [
+            "pass",
+            "fail"
+          ],
+          "default": "pass",
+          "help": "pass: output no results when nothing matches; fail: fail the node (routable via an error edge)."
+        },
+        {
+          "name": "output",
+          "type": "select",
+          "options": [
+            "text",
+            "json"
+          ],
+          "default": "text",
+          "help": "text: a numbered list for a prompt. json: {query, provider, count, results: [{title, url, snippet, ...}]}."
         }
       ],
-      "backendActivity": "xflows.execute_node"
+      "backendActivity": "xflows.execute_node",
+      "projectConfigs": [
+        {
+          "key": "searxngBaseUrl",
+          "label": "SearXNG base URL",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "help": "Your SearXNG instance, reachable from the worker, with json in search.formats. Empty uses the stack's instance."
+        }
+      ]
     },
     {
       "id": "CodeExec",
@@ -480,13 +704,69 @@
       "backendActivity": "xflows.execute_node"
     },
     {
+      "id": "KnowledgeBase",
+      "name": "Knowledge Base",
+      "category": "Knowledge",
+      "kind": "transform",
+      "icon": "vector",
+      "desc": "Retrieve the passages most relevant to a query from the project's uploaded documents (Knowledge tab). Outputs cited passages for a prompt.",
+      "status": "working",
+      "params": [
+        {
+          "name": "collection",
+          "type": "text",
+          "default": "default",
+          "help": "Collection the documents were uploaded to on the Knowledge tab."
+        },
+        {
+          "name": "query",
+          "type": "text",
+          "default": "{input}",
+          "help": "Template, e.g. {input} or {input.question|default:$input}."
+        },
+        {
+          "name": "topK",
+          "type": "text",
+          "default": "4",
+          "help": "Passages to return, 1-20: a number or a template such as {input.topK}."
+        },
+        {
+          "name": "minScore",
+          "type": "text",
+          "default": "0",
+          "help": "Drop passages scoring at or below this (BM25): a number or a template."
+        },
+        {
+          "name": "onEmpty",
+          "type": "select",
+          "options": [
+            "pass",
+            "fail"
+          ],
+          "default": "pass",
+          "help": "pass: output empty text when nothing matches; fail: fail the node (routable via an error edge)."
+        },
+        {
+          "name": "output",
+          "type": "select",
+          "options": [
+            "text",
+            "json"
+          ],
+          "default": "text",
+          "help": "text: cited passages for a prompt. json: {query, collection, count, results: [{docName, passage, score, text, …}]} for search workflows."
+        }
+      ],
+      "backendActivity": "xflows.execute_node"
+    },
+    {
       "id": "VectorStore",
       "name": "Vector DB",
       "category": "Memory",
       "kind": "aux",
       "icon": "vector",
       "desc": "Vector retrieval - attach to LLM as memory.",
-      "status": "working",
+      "status": "partial",
       "params": [
         {
           "name": "collection",
@@ -504,7 +784,8 @@
           "default": ""
         }
       ],
-      "backendActivity": "xflows.execute_node"
+      "backendActivity": "xflows.execute_node",
+      "statusNote": "Pass-through placeholder: attached to an LLM memory slot it has no effect at run time. Use Knowledge Base for retrieval from uploaded files."
     },
     {
       "id": "Summarizer",
@@ -676,6 +957,30 @@
           "name": "flags",
           "type": "text",
           "default": "i"
+        }
+      ],
+      "backendActivity": "xflows.execute_node"
+    },
+    {
+      "id": "JsonTransform",
+      "name": "JSON Transform",
+      "category": "Parser",
+      "kind": "transform",
+      "icon": "json",
+      "desc": "Deterministically build JSON from upstream values: a JSON template with placeholders, plus lookup tables. No LLM.",
+      "status": "working",
+      "params": [
+        {
+          "name": "template",
+          "type": "textarea",
+          "default": "{\n  \"value\": {input}\n}",
+          "help": "JSON with placeholders. Outside quotes a placeholder becomes a JSON value; inside quotes it is escaped text."
+        },
+        {
+          "name": "lookups",
+          "type": "textarea",
+          "default": "",
+          "help": "JSON object of named tables for |lookup:<table>, e.g. {\"wmo\": {\"0\": \"Clear sky\"}}."
         }
       ],
       "backendActivity": "xflows.execute_node"
@@ -871,7 +1176,12 @@
         {
           "name": "level",
           "type": "select",
-          "options": ["debug", "info", "warn", "error"],
+          "options": [
+            "debug",
+            "info",
+            "warn",
+            "error"
+          ],
           "default": "error"
         },
         {
@@ -1258,7 +1568,8 @@
         {
           "name": "schema",
           "type": "textarea",
-          "default": ""
+          "default": "",
+          "help": "JSON Schema as JSON text (object)."
         },
         {
           "name": "outputSchema",
@@ -1303,6 +1614,783 @@
           "name": "runtimeConfig",
           "type": "textarea",
           "default": ""
+        }
+      ],
+      "backendActivity": "xflows.execute_node"
+    },
+    {
+      "id": "SpreadsheetRead",
+      "name": "Spreadsheet Read",
+      "category": "Database",
+      "kind": "transform",
+      "icon": "sheet",
+      "desc": "Read an Excel workbook (.xlsx) as records keyed by their sheet row. The header is found by label, never by position, so columns can move between versions of the sheet. Dates become ISO-8601, \"غير محدد\" and friends become null.",
+      "status": "working",
+      "params": [
+        {
+          "name": "source",
+          "type": "select",
+          "options": [
+            "project",
+            "upstream",
+            "base64"
+          ],
+          "default": "project",
+          "help": "project: a file chosen on this node. upstream: a file_<id> handed over by an upstream node. base64: the workbook inline."
+        },
+        {
+          "name": "fileId",
+          "type": "file",
+          "default": "",
+          "accept": ".xlsx",
+          "nameParam": "fileName",
+          "visibleWhen": {
+            "source": [
+              "project"
+            ]
+          },
+          "help": "Select the .xlsx. It is stored in the project and this node keeps a reference to it."
+        },
+        {
+          "name": "fileName",
+          "type": "hidden",
+          "default": ""
+        },
+        {
+          "name": "sheet",
+          "type": "text",
+          "default": "",
+          "help": "Sheet name or 1-based index; empty reads the first visible sheet."
+        },
+        {
+          "name": "headerRow",
+          "type": "select",
+          "options": [
+            "auto",
+            "none"
+          ],
+          "default": "auto",
+          "help": "auto: the first row (within 40) whose labels match two or more synonyms. none: no header; columns are lettered A, B, ..."
+        },
+        {
+          "name": "synonyms",
+          "type": "textarea",
+          "default": "",
+          "help": "JSON object of field to header labels, Arabic or English: {\"country\": [\"country\", \"الدولة\"], \"guestName\": [\"name\", \"الاسم\"]}. Field keys become the record keys."
+        },
+        {
+          "name": "columns",
+          "type": "textarea",
+          "default": "",
+          "help": "Optional JSON array of field keys to keep; a requested key that resolves to nothing is an error, not a silent drop."
+        },
+        {
+          "name": "maxRows",
+          "type": "number",
+          "default": 300,
+          "help": "More distinct rows than this fails the node (never silently truncated); ceiling 5000."
+        },
+        {
+          "name": "output",
+          "type": "select",
+          "options": [
+            "json",
+            "text"
+          ],
+          "default": "json",
+          "help": "json: {sheet, headerRow, columns, records: [{row, ...}], rowCount}. text: a markdown table, for a prompt."
+        }
+      ],
+      "backendActivity": "xflows.execute_node"
+    },
+    {
+      "id": "DelegationsMap",
+      "name": "Delegations Map",
+      "category": "Document",
+      "kind": "output",
+      "icon": "map",
+      "desc": "Pin report rows on a world map as one self-contained web page: bundled Natural Earth borders, shaded by a risk score, one pin per country carrying the report's row labels. Nothing is fetched when the page opens.",
+      "status": "working",
+      "params": [
+        {
+          "name": "title",
+          "type": "text",
+          "default": "خريطة الوفود المشاركة",
+          "help": "Template; the page's heading."
+        },
+        {
+          "name": "data",
+          "type": "textarea",
+          "default": "{input}",
+          "help": "Template → the rows: [{iso3, label, colour, detail[]}]. label is the number the pin shows (1, 3,5, 6-8 — ranges collapse); detail is the lines a click opens. A row the map cannot place is listed, never guessed."
+        },
+        {
+          "name": "shade",
+          "type": "textarea",
+          "default": "",
+          "help": "Optional template → {iso3: score}: countries shaded by their class. Empty or null builds the map unshaded, with the reason in the caption."
+        },
+        {
+          "name": "classes",
+          "type": "textarea",
+          "default": "",
+          "help": "Optional JSON: [[upper, label, range, fill], ...], INFORM's five classes by default."
+        },
+        {
+          "name": "unplaced",
+          "type": "textarea",
+          "default": "",
+          "help": "Optional template → [{name, note}]: organisations and codes the map lists off the map."
+        },
+        {
+          "name": "caption",
+          "type": "textarea",
+          "default": "",
+          "help": "Template under the legend; defaults to the INFORM caveat, or the unshaded reason when shade is empty."
+        },
+        {
+          "name": "mixedColour",
+          "type": "text",
+          "default": "",
+          "help": "The colour for a pin whose rows carry more than one colour; default slate #334155."
+        },
+        {
+          "name": "fileName",
+          "type": "text",
+          "default": "map.html",
+          "help": "The stored file's name."
+        },
+        {
+          "name": "output",
+          "type": "select",
+          "options": [
+            "url",
+            "base64"
+          ],
+          "default": "url",
+          "help": "url: the page is stored in the project and returned as a view/download link. base64: inline in the run's output."
+        }
+      ],
+      "backendActivity": "xflows.execute_node"
+    },
+    {
+      "id": "DatabaseQuery",
+      "name": "Database Query",
+      "category": "Database",
+      "kind": "tool",
+      "icon": "http",
+      "desc": "Read a PostgreSQL database or its schema, read-only by default. Use parameters to pass input into SQL safely. For text-to-SQL, feed the schema to an LLM.",
+      "status": "working",
+      "params": [
+        {
+          "name": "operation",
+          "type": "select",
+          "options": [
+            "query",
+            "schema",
+            "list_tables"
+          ],
+          "default": "query"
+        },
+        {
+          "name": "sql",
+          "type": "textarea",
+          "default": "{input}",
+          "visibleWhen": {
+            "operation": [
+              "query"
+            ]
+          },
+          "help": "One statement; use $1, $2 for values from parameters. Never put user input directly in the SQL text."
+        },
+        {
+          "name": "parameters",
+          "type": "textarea",
+          "default": "",
+          "visibleWhen": {
+            "operation": [
+              "query"
+            ]
+          },
+          "help": "JSON array bound to $1, $2, ..., e.g. [\"{input.city}\", 10]."
+        },
+        {
+          "name": "readOnly",
+          "type": "bool",
+          "default": true,
+          "visibleWhen": {
+            "operation": [
+              "query"
+            ]
+          },
+          "help": "Runs in a read-only transaction; the database refuses any write."
+        },
+        {
+          "name": "maxRows",
+          "type": "number",
+          "default": 1000,
+          "visibleWhen": {
+            "operation": [
+              "query"
+            ]
+          }
+        },
+        {
+          "name": "timeoutS",
+          "type": "number",
+          "default": 30,
+          "help": "Statement timeout in seconds."
+        },
+        {
+          "name": "resultFormat",
+          "type": "select",
+          "options": [
+            "json",
+            "records",
+            "text"
+          ],
+          "default": "json",
+          "help": "json: {columns, rows}. records: {columns, records} of objects, for {nodes.db.records.0.total}. text: for a prompt."
+        },
+        {
+          "name": "schemaFilter",
+          "type": "text",
+          "default": "",
+          "visibleWhen": {
+            "operation": [
+              "schema",
+              "list_tables"
+            ]
+          },
+          "help": "Comma-separated tables: users, public.orders, sales.*, user%. Empty lists all."
+        },
+        {
+          "name": "connection",
+          "type": "text",
+          "default": "",
+          "help": "Other database than the project's: a DSN, or {config.<name>} for a stored secret. Never type a password here."
+        }
+      ],
+      "projectConfigs": [
+        {
+          "key": "databaseUrl",
+          "label": "Database URL",
+          "type": "text",
+          "required": true,
+          "default": "",
+          "placeholder": "postgresql://host:5432/name",
+          "help": "PostgreSQL, reachable from the API container. Keep credentials in the fields below."
+        },
+        {
+          "key": "databaseUser",
+          "label": "Database user",
+          "type": "text",
+          "required": false
+        },
+        {
+          "key": "databasePassword",
+          "label": "Database password",
+          "type": "password",
+          "required": false
+        },
+        {
+          "key": "databaseName",
+          "label": "Database name",
+          "type": "text",
+          "required": false
+        },
+        {
+          "key": "databaseSslMode",
+          "label": "SSL mode",
+          "type": "select",
+          "options": [
+            "",
+            "disable",
+            "prefer",
+            "require",
+            "verify-full"
+          ],
+          "required": false,
+          "default": ""
+        }
+      ],
+      "backendActivity": "xflows.execute_node"
+    },
+    {
+      "id": "VectorSearch",
+      "name": "Vector Search",
+      "category": "Database",
+      "kind": "transform",
+      "icon": "vector",
+      "desc": "Semantic similarity search over a pgvector table. Returns ranked rows with a score, higher is closer.",
+      "status": "working",
+      "params": [
+        {
+          "name": "table",
+          "type": "text",
+          "default": "",
+          "help": "Vector table name."
+        },
+        {
+          "name": "query",
+          "type": "text",
+          "default": "{input}",
+          "help": "Natural-language query to embed and search."
+        },
+        {
+          "name": "topK",
+          "type": "number",
+          "default": 5
+        },
+        {
+          "name": "metric",
+          "type": "select",
+          "options": [
+            "cosine",
+            "euclidean",
+            "dot"
+          ],
+          "default": "cosine"
+        },
+        {
+          "name": "filter",
+          "type": "textarea",
+          "default": "{}",
+          "help": "JSON metadata filter."
+        },
+        {
+          "name": "returnColumns",
+          "type": "text",
+          "default": "id, content, metadata",
+          "help": "Comma-separated columns to return, in addition to score."
+        },
+        {
+          "name": "embeddingColumn",
+          "type": "text",
+          "default": "embedding"
+        },
+        {
+          "name": "metadataColumn",
+          "type": "text",
+          "default": "metadata",
+          "help": "jsonb column the filter applies to."
+        },
+        {
+          "name": "minScore",
+          "type": "number",
+          "default": 0,
+          "help": "Drop rows scoring below this; a higher score is closer, whatever the metric."
+        },
+        {
+          "name": "output",
+          "type": "select",
+          "options": [
+            "json",
+            "text"
+          ],
+          "default": "json"
+        }
+      ],
+      "projectConfigs": [
+        {
+          "key": "embeddingModel",
+          "label": "Embedding model",
+          "type": "text",
+          "required": true,
+          "default": "text-embedding-3-small",
+          "help": "Must match the model that produced the table's embeddings."
+        },
+        {
+          "key": "embeddingBaseUrl",
+          "label": "Embedding base URL",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "help": "OpenAI-compatible endpoint. Empty uses the project's LiteLLM base URL."
+        },
+        {
+          "key": "embeddingApiKey",
+          "label": "Embedding API key",
+          "type": "password",
+          "required": false,
+          "help": "Empty uses the project's LiteLLM API key."
+        },
+        {
+          "key": "databaseUrl",
+          "label": "Database URL",
+          "type": "text",
+          "required": true,
+          "default": "",
+          "placeholder": "postgresql://host:5432/name",
+          "help": "PostgreSQL with the pgvector extension."
+        }
+      ],
+      "backendActivity": "xflows.execute_node"
+    },
+    {
+      "id": "PowerPointTemplate",
+      "name": "PowerPoint Template",
+      "category": "Document",
+      "kind": "transform",
+      "icon": "markdown",
+      "desc": "Select a .pptx template once. Wire this node into PowerPoint Template Inspect and PowerPoint Report, which read it from here.",
+      "status": "working",
+      "params": [
+        {
+          "name": "templateSource",
+          "type": "select",
+          "options": [
+            "project",
+            "url",
+            "base64"
+          ],
+          "default": "project"
+        },
+        {
+          "name": "templateId",
+          "type": "file",
+          "default": "",
+          "accept": ".pptx,.potx",
+          "kind": "template",
+          "nameParam": "templateName",
+          "visibleWhen": {
+            "templateSource": [
+              "project"
+            ]
+          },
+          "help": "Select a .pptx or .potx. It is stored in the project and this node keeps a reference to it."
+        },
+        {
+          "name": "templateName",
+          "type": "hidden",
+          "default": ""
+        },
+        {
+          "name": "templateUrl",
+          "type": "text",
+          "default": "",
+          "visibleWhen": {
+            "templateSource": [
+              "url"
+            ]
+          },
+          "help": "http(s) URL of the template; template variables allowed."
+        },
+        {
+          "name": "templateBase64",
+          "type": "textarea",
+          "default": "",
+          "visibleWhen": {
+            "templateSource": [
+              "base64"
+            ]
+          },
+          "help": "The file as base64, for callers that cannot upload it. A run stores it as a project file."
+        }
+      ],
+      "backendActivity": "xflows.execute_node"
+    },
+    {
+      "id": "PowerPointTemplateInspect",
+      "name": "PowerPoint Template Inspect",
+      "category": "Document",
+      "kind": "transform",
+      "icon": "markdown",
+      "desc": "List a template's fields so an LLM can write to them: every {{tag}}, text box and table, with sample text, plus fillSchema, the JSON Schema of the data that fills them.",
+      "status": "working",
+      "params": [
+        {
+          "name": "templateSource",
+          "type": "select",
+          "options": [
+            "upstream",
+            "project",
+            "url",
+            "base64"
+          ],
+          "default": "upstream",
+          "help": "upstream reads a wired PowerPoint Template node."
+        },
+        {
+          "name": "templateId",
+          "type": "file",
+          "default": "",
+          "accept": ".pptx,.potx",
+          "kind": "template",
+          "nameParam": "templateName",
+          "visibleWhen": {
+            "templateSource": [
+              "project"
+            ]
+          },
+          "help": "Select a .pptx or .potx. It is stored in the project and this node keeps a reference to it."
+        },
+        {
+          "name": "templateName",
+          "type": "hidden",
+          "default": ""
+        },
+        {
+          "name": "templateUrl",
+          "type": "text",
+          "default": "",
+          "visibleWhen": {
+            "templateSource": [
+              "url"
+            ]
+          },
+          "help": "http(s) URL of the template; template variables allowed."
+        },
+        {
+          "name": "templateBase64",
+          "type": "textarea",
+          "default": "",
+          "visibleWhen": {
+            "templateSource": [
+              "base64"
+            ]
+          },
+          "help": "The file as base64, for callers that cannot upload it. A run stores it as a project file."
+        },
+        {
+          "name": "fields",
+          "type": "select",
+          "options": [
+            "auto",
+            "tags",
+            "shapes",
+            "all"
+          ],
+          "default": "auto",
+          "help": "auto: {{tags}} when the template has any, otherwise its text boxes and tables."
+        },
+        {
+          "name": "maxSlides",
+          "type": "number",
+          "default": 50
+        },
+        {
+          "name": "output",
+          "type": "select",
+          "options": [
+            "json",
+            "text"
+          ],
+          "default": "json",
+          "help": "json gives {fields, fillSchema, text, slides, ...}; text gives only the text description."
+        }
+      ],
+      "backendActivity": "xflows.execute_node"
+    },
+    {
+      "id": "PowerPointReport",
+      "name": "PowerPoint Report",
+      "category": "Document",
+      "kind": "transform",
+      "icon": "markdown",
+      "desc": "Generate a .pptx from data, or fill a template keeping its look. Returns a download link, the fields filled, and any that were not.",
+      "status": "working",
+      "params": [
+        {
+          "name": "mode",
+          "type": "select",
+          "options": [
+            "generate",
+            "fill_template",
+            "hybrid"
+          ],
+          "default": "generate",
+          "help": "generate builds slides; fill_template replaces a template's content; hybrid does both."
+        },
+        {
+          "name": "templateSource",
+          "type": "select",
+          "options": [
+            "none",
+            "upstream",
+            "project",
+            "url",
+            "base64"
+          ],
+          "default": "none",
+          "help": "upstream reads a wired PowerPoint Template node, which is also used when this is none."
+        },
+        {
+          "name": "templateId",
+          "type": "file",
+          "default": "",
+          "accept": ".pptx,.potx",
+          "kind": "template",
+          "nameParam": "templateName",
+          "visibleWhen": {
+            "templateSource": [
+              "project"
+            ]
+          },
+          "help": "Select a .pptx or .potx. It is stored in the project and this node keeps a reference to it."
+        },
+        {
+          "name": "templateName",
+          "type": "hidden",
+          "default": ""
+        },
+        {
+          "name": "templateUrl",
+          "type": "text",
+          "default": "",
+          "visibleWhen": {
+            "templateSource": [
+              "url"
+            ]
+          },
+          "help": "http(s) URL of the template; template variables allowed."
+        },
+        {
+          "name": "templateBase64",
+          "type": "textarea",
+          "default": "",
+          "visibleWhen": {
+            "templateSource": [
+              "base64"
+            ]
+          },
+          "help": "The file as base64, for callers that cannot upload it. A run stores it as a project file."
+        },
+        {
+          "name": "data",
+          "type": "textarea",
+          "default": "{input}",
+          "help": "Filling: a JSON object of field key or tag name to value, e.g. {nodes.llm}. A table takes a list of rows. Generating: any data; text, lists and objects become slides."
+        },
+        {
+          "name": "images",
+          "type": "textarea",
+          "default": "",
+          "visibleWhen": {
+            "mode": [
+              "fill_template",
+              "hybrid"
+            ]
+          },
+          "help": "Replace template pictures: a JSON object of field key to an image URL, project file id or base64, e.g. {\"slide1.Picture_2\": \"{input.photoUrl}\"}. A picture left out keeps the template's and is listed in warnings."
+        },
+        {
+          "name": "placeholderMap",
+          "type": "textarea",
+          "default": "{}",
+          "visibleWhen": {
+            "mode": [
+              "fill_template",
+              "hybrid"
+            ]
+          },
+          "help": "Fill fields from paths in data without an LLM, e.g. {\"client\": \"customer.name\"}."
+        },
+        {
+          "name": "onMissing",
+          "type": "select",
+          "options": [
+            "fail",
+            "keep",
+            "blank"
+          ],
+          "default": "fail",
+          "visibleWhen": {
+            "mode": [
+              "fill_template",
+              "hybrid"
+            ]
+          },
+          "help": "A {{tag}} with no value: fail the node, keep the tag, or blank it."
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "default": "Report",
+          "help": "Cover slide when generating; fills {{title}} in a template."
+        },
+        {
+          "name": "subtitle",
+          "type": "text",
+          "default": ""
+        },
+        {
+          "name": "slides",
+          "type": "textarea",
+          "default": "",
+          "visibleWhen": {
+            "mode": [
+              "generate",
+              "hybrid"
+            ]
+          },
+          "help": "Optional slide spec, a JSON array or {nodes.llm.slides}: [{\"title\": \"...\", \"bullets\": [\"...\"], \"table\": {\"headers\": [], \"rows\": []}, \"notes\": \"...\", \"layout\": \"...\"}]. Without it, slides are built from data."
+        },
+        {
+          "name": "theme",
+          "type": "select",
+          "options": [
+            "default",
+            "corporate",
+            "minimal"
+          ],
+          "default": "default",
+          "visibleWhen": {
+            "mode": [
+              "generate"
+            ]
+          },
+          "help": "Only without a template; a template brings its own look."
+        },
+        {
+          "name": "includeSummarySlide",
+          "type": "bool",
+          "default": true,
+          "visibleWhen": {
+            "mode": [
+              "generate",
+              "hybrid"
+            ]
+          },
+          "help": "Add a contents slide listing the slide titles."
+        },
+        {
+          "name": "summaryTitle",
+          "type": "text",
+          "default": "Contents",
+          "visibleWhen": {
+            "mode": [
+              "generate",
+              "hybrid"
+            ]
+          }
+        },
+        {
+          "name": "fileName",
+          "type": "text",
+          "default": "report.pptx",
+          "help": "Template, e.g. report-{run.id}.pptx."
+        },
+        {
+          "name": "output",
+          "type": "select",
+          "options": [
+            "url",
+            "base64",
+            "metadata"
+          ],
+          "default": "url",
+          "help": "url stores the deck in the project and returns a download link; base64 returns the bytes inline."
+        }
+      ],
+      "projectConfigs": [
+        {
+          "key": "reportTemplateId",
+          "label": "Default report template id",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "help": "Project file id used by a node on templateSource project with no file selected."
         }
       ],
       "backendActivity": "xflows.execute_node"

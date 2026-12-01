@@ -14,9 +14,7 @@ Before:
 - Model compatibility between API and worker was not aligned.
 
 After:
-- Node behavior is now organized under:
-  - `apps/workers/app/nodes/`
-  - `apps/api/app/nodes/`
+- Node behavior is now organized under one shared package, `packages/xflows-engine/xflows_engine/`.
 - Both execution paths use:
   - `BaseNodeExecutor`
   - `NodeRegistry`
@@ -27,7 +25,7 @@ After:
 
 ## New structure
 
-Each backend service now has a node domain module:
+The shared package holds:
 
 - `base.py`: executor contract
 - `context.py`: per-run dependencies (LLM chat, HTTP, run ids)
@@ -85,7 +83,7 @@ For tracer nodes, execution is pass-through (input value is preserved) while tra
 
 ## How to add a new node type
 
-The same pattern applies for both worker and API fallback. Today the modules are mirrored in both services, so add the node in both `apps/workers/app/nodes` and `apps/api/app/nodes` to preserve parity.
+Add the node once, in `packages/xflows-engine`; the worker and the API fallback both use it. An executor stays free of service dependencies: anything that needs a service (a database, stored files, the LLM) is a callable on `NodeExecutionContext`, which the API and the worker each provide. See `xflows_engine/presentations.py` for the pattern when both can share the work.
 
 ### Step 1) Create an executor
 
@@ -137,9 +135,9 @@ def create_default_registry() -> NodeRegistry:
 
 ### Step 3) Add tests
 
-Add registry and graph-runner coverage in:
-- `apps/workers/tests/test_nodes_engine.py`
-- `apps/api/tests/test_nodes_engine.py`
+Add coverage in `packages/xflows-engine/tests/`. Test against the real thing where you can: the
+presentation tests render real `.pptx` files, because tests that only faked the seam passed while
+the worker returned blank decks.
 
 At minimum test:
 - dispatch maps `componentId` to the new executor
@@ -171,14 +169,12 @@ Then register it in `factory.py` the same way as `ApiTriggerExecutor`.
 
 - Keep `componentId` stable for existing nodes.
 - Prefer adding executors instead of editing generic dispatch code.
-- Keep API and worker registry parity until a shared package is extracted.
 - Preserve event contracts consumed by run stream clients.
 
 ## Quick checklist for any new node
 
-- Add executor class in both services
-- Register in both `factory.py` files
-- Add or update tests in both test suites
-- Run tests:
-  - `apps/api`: `python -m unittest discover -s tests`
-  - `apps/workers`: `python -m unittest discover -s tests`
+- Add the executor class and register it in `factory.py`
+- Add its catalog entry; every declared param must do something, and `visibleWhen` hides params that do not apply
+- A failure a retry cannot fix raises `ValueError`; never report success for work that did not happen
+- Add tests, and run a real run through the worker before calling it working
+- Run tests: `pytest packages/xflows-engine/tests`, and `python -m pytest tests` in `apps/api` and `apps/workers`

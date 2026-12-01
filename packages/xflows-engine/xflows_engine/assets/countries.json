@@ -1,0 +1,2193 @@
+{
+ "source": "Vendored from sharedchat backend/aichat/services/countries.py (2026-11); names from Natural Earth, flags from flagcdn.com (public domain)",
+ "countries": [
+  {
+   "iso3": "AFG",
+   "numeric": "004",
+   "name": "Afghanistan",
+   "aliases": [],
+   "nameAr": "أفغانستان",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "ALB",
+   "numeric": "008",
+   "name": "Albania",
+   "aliases": [],
+   "nameAr": "ألبانيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "DZA",
+   "numeric": "012",
+   "name": "Algeria",
+   "aliases": [],
+   "nameAr": "الجزائر",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "AND",
+   "numeric": "020",
+   "name": "Andorra",
+   "aliases": [],
+   "nameAr": "أندورا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "AGO",
+   "numeric": "024",
+   "name": "Angola",
+   "aliases": [],
+   "nameAr": "أنغولا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "ATG",
+   "numeric": "028",
+   "name": "Antigua and Barbuda",
+   "aliases": [
+    "antigua"
+   ],
+   "nameAr": "أنتيغوا وباربودا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "AZE",
+   "numeric": "031",
+   "name": "Azerbaijan",
+   "aliases": [],
+   "nameAr": "أذربيجان",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "ARG",
+   "numeric": "032",
+   "name": "Argentina",
+   "aliases": [],
+   "nameAr": "الأرجنتين",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "AUS",
+   "numeric": "036",
+   "name": "Australia",
+   "aliases": [],
+   "nameAr": "أستراليا",
+   "aliasesAr": [
+    "استراليا"
+   ]
+  },
+  {
+   "iso3": "AUT",
+   "numeric": "040",
+   "name": "Austria",
+   "aliases": [],
+   "nameAr": "النمسا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "BHS",
+   "numeric": "044",
+   "name": "Bahamas",
+   "aliases": [
+    "the bahamas"
+   ],
+   "nameAr": "جزر البهاما",
+   "aliasesAr": [
+    "البهاما"
+   ]
+  },
+  {
+   "iso3": "BHR",
+   "numeric": "048",
+   "name": "Bahrain",
+   "aliases": [
+    "kingdom of bahrain"
+   ],
+   "nameAr": "البحرين",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "BGD",
+   "numeric": "050",
+   "name": "Bangladesh",
+   "aliases": [],
+   "nameAr": "بنغلاديش",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "ARM",
+   "numeric": "051",
+   "name": "Armenia",
+   "aliases": [],
+   "nameAr": "أرمينيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "BRB",
+   "numeric": "052",
+   "name": "Barbados",
+   "aliases": [],
+   "nameAr": "باربادوس",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "BEL",
+   "numeric": "056",
+   "name": "Belgium",
+   "aliases": [],
+   "nameAr": "بلجيكا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "BTN",
+   "numeric": "064",
+   "name": "Bhutan",
+   "aliases": [],
+   "nameAr": "بوتان",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "BOL",
+   "numeric": "068",
+   "name": "Bolivia",
+   "aliases": [],
+   "nameAr": "بوليفيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "BIH",
+   "numeric": "070",
+   "name": "Bosnia and Herzegovina",
+   "aliases": [
+    "bosnia",
+    "bosnia and herz."
+   ],
+   "nameAr": "البوسنة والهرسك",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "BWA",
+   "numeric": "072",
+   "name": "Botswana",
+   "aliases": [],
+   "nameAr": "بوتسوانا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "BRA",
+   "numeric": "076",
+   "name": "Brazil",
+   "aliases": [],
+   "nameAr": "البرازيل",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "BLZ",
+   "numeric": "084",
+   "name": "Belize",
+   "aliases": [],
+   "nameAr": "بليز",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "SLB",
+   "numeric": "090",
+   "name": "Solomon Islands",
+   "aliases": [
+    "solomon is."
+   ],
+   "nameAr": "جزر سليمان",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "BRN",
+   "numeric": "096",
+   "name": "Brunei",
+   "aliases": [
+    "brunei darussalam"
+   ],
+   "nameAr": "بروناي",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "BGR",
+   "numeric": "100",
+   "name": "Bulgaria",
+   "aliases": [],
+   "nameAr": "بلغاريا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "MMR",
+   "numeric": "104",
+   "name": "Myanmar",
+   "aliases": [
+    "burma"
+   ],
+   "nameAr": "ميانمار",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "BDI",
+   "numeric": "108",
+   "name": "Burundi",
+   "aliases": [],
+   "nameAr": "بوروندي",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "BLR",
+   "numeric": "112",
+   "name": "Belarus",
+   "aliases": [],
+   "nameAr": "بيلاروسيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "KHM",
+   "numeric": "116",
+   "name": "Cambodia",
+   "aliases": [],
+   "nameAr": "كمبوديا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "CMR",
+   "numeric": "120",
+   "name": "Cameroon",
+   "aliases": [],
+   "nameAr": "الكاميرون",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "CAN",
+   "numeric": "124",
+   "name": "Canada",
+   "aliases": [],
+   "nameAr": "كندا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "CPV",
+   "numeric": "132",
+   "name": "Cabo Verde",
+   "aliases": [
+    "cape verde"
+   ],
+   "nameAr": "الرأس الأخضر",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "CAF",
+   "numeric": "140",
+   "name": "Central African Republic",
+   "aliases": [
+    "central african rep."
+   ],
+   "nameAr": "جمهورية أفريقيا الوسطى",
+   "aliasesAr": [
+    "أفريقيا الوسطى"
+   ]
+  },
+  {
+   "iso3": "LKA",
+   "numeric": "144",
+   "name": "Sri Lanka",
+   "aliases": [],
+   "nameAr": "سريلانكا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "TCD",
+   "numeric": "148",
+   "name": "Chad",
+   "aliases": [],
+   "nameAr": "تشاد",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "CHL",
+   "numeric": "152",
+   "name": "Chile",
+   "aliases": [],
+   "nameAr": "تشيلي",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "CHN",
+   "numeric": "156",
+   "name": "China",
+   "aliases": [
+    "people's republic of china"
+   ],
+   "nameAr": "الصين",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "TWN",
+   "numeric": "158",
+   "name": "Taiwan",
+   "aliases": [],
+   "nameAr": "تايوان",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "COL",
+   "numeric": "170",
+   "name": "Colombia",
+   "aliases": [],
+   "nameAr": "كولومبيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "COM",
+   "numeric": "174",
+   "name": "Comoros",
+   "aliases": [],
+   "nameAr": "جزر القمر",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "COG",
+   "numeric": "178",
+   "name": "Congo",
+   "aliases": [
+    "republic of the congo",
+    "congo-brazzaville"
+   ],
+   "nameAr": "الكونغو",
+   "aliasesAr": [
+    "جمهورية الكونغو"
+   ]
+  },
+  {
+   "iso3": "COD",
+   "numeric": "180",
+   "name": "Democratic Republic of the Congo",
+   "aliases": [
+    "dr congo",
+    "drc",
+    "dem. rep. congo",
+    "congo-kinshasa"
+   ],
+   "nameAr": "جمهورية الكونغو الديمقراطية",
+   "aliasesAr": [
+    "الكونغو الديمقراطية"
+   ]
+  },
+  {
+   "iso3": "CRI",
+   "numeric": "188",
+   "name": "Costa Rica",
+   "aliases": [],
+   "nameAr": "كوستاريكا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "HRV",
+   "numeric": "191",
+   "name": "Croatia",
+   "aliases": [],
+   "nameAr": "كرواتيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "CUB",
+   "numeric": "192",
+   "name": "Cuba",
+   "aliases": [],
+   "nameAr": "كوبا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "CYP",
+   "numeric": "196",
+   "name": "Cyprus",
+   "aliases": [],
+   "nameAr": "قبرص",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "CZE",
+   "numeric": "203",
+   "name": "Czechia",
+   "aliases": [
+    "czech republic"
+   ],
+   "nameAr": "التشيك",
+   "aliasesAr": [
+    "جمهورية التشيك"
+   ]
+  },
+  {
+   "iso3": "BEN",
+   "numeric": "204",
+   "name": "Benin",
+   "aliases": [],
+   "nameAr": "بنين",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "DNK",
+   "numeric": "208",
+   "name": "Denmark",
+   "aliases": [],
+   "nameAr": "الدنمارك",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "DMA",
+   "numeric": "212",
+   "name": "Dominica",
+   "aliases": [],
+   "nameAr": "دومينيكا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "DOM",
+   "numeric": "214",
+   "name": "Dominican Republic",
+   "aliases": [
+    "dominican rep."
+   ],
+   "nameAr": "جمهورية الدومينيكان",
+   "aliasesAr": [
+    "الدومينيكان"
+   ]
+  },
+  {
+   "iso3": "ECU",
+   "numeric": "218",
+   "name": "Ecuador",
+   "aliases": [],
+   "nameAr": "الإكوادور",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "SLV",
+   "numeric": "222",
+   "name": "El Salvador",
+   "aliases": [],
+   "nameAr": "السلفادور",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "GNQ",
+   "numeric": "226",
+   "name": "Equatorial Guinea",
+   "aliases": [
+    "eq. guinea"
+   ],
+   "nameAr": "غينيا الاستوائية",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "ETH",
+   "numeric": "231",
+   "name": "Ethiopia",
+   "aliases": [],
+   "nameAr": "إثيوبيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "ERI",
+   "numeric": "232",
+   "name": "Eritrea",
+   "aliases": [],
+   "nameAr": "إريتريا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "EST",
+   "numeric": "233",
+   "name": "Estonia",
+   "aliases": [],
+   "nameAr": "إستونيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "FLK",
+   "numeric": "238",
+   "name": "Falkland Islands",
+   "aliases": [
+    "falkland is."
+   ],
+   "nameAr": "جزر فوكلاند",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "FJI",
+   "numeric": "242",
+   "name": "Fiji",
+   "aliases": [],
+   "nameAr": "فيجي",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "FIN",
+   "numeric": "246",
+   "name": "Finland",
+   "aliases": [],
+   "nameAr": "فنلندا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "FRA",
+   "numeric": "250",
+   "name": "France",
+   "aliases": [],
+   "nameAr": "فرنسا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "ATF",
+   "numeric": "260",
+   "name": "French Southern Territories",
+   "aliases": [
+    "fr. s. antarctic lands"
+   ],
+   "nameAr": "الأقاليم الجنوبية الفرنسية",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "DJI",
+   "numeric": "262",
+   "name": "Djibouti",
+   "aliases": [],
+   "nameAr": "جيبوتي",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "GAB",
+   "numeric": "266",
+   "name": "Gabon",
+   "aliases": [],
+   "nameAr": "الغابون",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "GEO",
+   "numeric": "268",
+   "name": "Georgia",
+   "aliases": [],
+   "nameAr": "جورجيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "GMB",
+   "numeric": "270",
+   "name": "Gambia",
+   "aliases": [
+    "the gambia"
+   ],
+   "nameAr": "غامبيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "PSE",
+   "numeric": "275",
+   "name": "Palestine",
+   "aliases": [
+    "state of palestine",
+    "palestinian territories"
+   ],
+   "nameAr": "فلسطين",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "DEU",
+   "numeric": "276",
+   "name": "Germany",
+   "aliases": [],
+   "nameAr": "ألمانيا",
+   "aliasesAr": [
+    "المانيا"
+   ]
+  },
+  {
+   "iso3": "GHA",
+   "numeric": "288",
+   "name": "Ghana",
+   "aliases": [],
+   "nameAr": "غانا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "KIR",
+   "numeric": "296",
+   "name": "Kiribati",
+   "aliases": [],
+   "nameAr": "كيريباتي",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "GRC",
+   "numeric": "300",
+   "name": "Greece",
+   "aliases": [],
+   "nameAr": "اليونان",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "GRL",
+   "numeric": "304",
+   "name": "Greenland",
+   "aliases": [],
+   "nameAr": "غرينلاند",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "GRD",
+   "numeric": "308",
+   "name": "Grenada",
+   "aliases": [],
+   "nameAr": "غرينادا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "GTM",
+   "numeric": "320",
+   "name": "Guatemala",
+   "aliases": [],
+   "nameAr": "غواتيمالا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "GIN",
+   "numeric": "324",
+   "name": "Guinea",
+   "aliases": [],
+   "nameAr": "غينيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "GUY",
+   "numeric": "328",
+   "name": "Guyana",
+   "aliases": [],
+   "nameAr": "غيانا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "HTI",
+   "numeric": "332",
+   "name": "Haiti",
+   "aliases": [],
+   "nameAr": "هايتي",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "VAT",
+   "numeric": "336",
+   "name": "Holy See",
+   "aliases": [
+    "vatican",
+    "vatican city"
+   ],
+   "nameAr": "الفاتيكان",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "HND",
+   "numeric": "340",
+   "name": "Honduras",
+   "aliases": [],
+   "nameAr": "هندوراس",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "HKG",
+   "numeric": "344",
+   "name": "Hong Kong",
+   "aliases": [],
+   "nameAr": "هونغ كونغ",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "HUN",
+   "numeric": "348",
+   "name": "Hungary",
+   "aliases": [],
+   "nameAr": "المجر",
+   "aliasesAr": [
+    "هنغاريا"
+   ]
+  },
+  {
+   "iso3": "ISL",
+   "numeric": "352",
+   "name": "Iceland",
+   "aliases": [],
+   "nameAr": "آيسلندا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "IND",
+   "numeric": "356",
+   "name": "India",
+   "aliases": [],
+   "nameAr": "الهند",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "IDN",
+   "numeric": "360",
+   "name": "Indonesia",
+   "aliases": [],
+   "nameAr": "إندونيسيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "IRN",
+   "numeric": "364",
+   "name": "Iran",
+   "aliases": [
+    "islamic republic of iran"
+   ],
+   "nameAr": "إيران",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "IRQ",
+   "numeric": "368",
+   "name": "Iraq",
+   "aliases": [],
+   "nameAr": "العراق",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "IRL",
+   "numeric": "372",
+   "name": "Ireland",
+   "aliases": [],
+   "nameAr": "أيرلندا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "ISR",
+   "numeric": "376",
+   "name": "Israel",
+   "aliases": [],
+   "nameAr": "إسرائيل",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "ITA",
+   "numeric": "380",
+   "name": "Italy",
+   "aliases": [],
+   "nameAr": "إيطاليا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "CIV",
+   "numeric": "384",
+   "name": "Côte d'Ivoire",
+   "aliases": [
+    "cote d'ivoire",
+    "ivory coast"
+   ],
+   "nameAr": "ساحل العاج",
+   "aliasesAr": [
+    "كوت ديفوار"
+   ]
+  },
+  {
+   "iso3": "JAM",
+   "numeric": "388",
+   "name": "Jamaica",
+   "aliases": [],
+   "nameAr": "جامايكا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "JPN",
+   "numeric": "392",
+   "name": "Japan",
+   "aliases": [],
+   "nameAr": "اليابان",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "KAZ",
+   "numeric": "398",
+   "name": "Kazakhstan",
+   "aliases": [],
+   "nameAr": "كازاخستان",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "JOR",
+   "numeric": "400",
+   "name": "Jordan",
+   "aliases": [],
+   "nameAr": "الأردن",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "KEN",
+   "numeric": "404",
+   "name": "Kenya",
+   "aliases": [],
+   "nameAr": "كينيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "PRK",
+   "numeric": "408",
+   "name": "North Korea",
+   "aliases": [
+    "dprk",
+    "democratic people's republic of korea"
+   ],
+   "nameAr": "كوريا الشمالية",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "KOR",
+   "numeric": "410",
+   "name": "South Korea",
+   "aliases": [
+    "korea",
+    "republic of korea",
+    "korea, republic of"
+   ],
+   "nameAr": "كوريا الجنوبية",
+   "aliasesAr": [
+    "كوريا"
+   ]
+  },
+  {
+   "iso3": "KWT",
+   "numeric": "414",
+   "name": "Kuwait",
+   "aliases": [],
+   "nameAr": "الكويت",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "KGZ",
+   "numeric": "417",
+   "name": "Kyrgyzstan",
+   "aliases": [
+    "kyrgyz republic"
+   ],
+   "nameAr": "قرغيزستان",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "LAO",
+   "numeric": "418",
+   "name": "Laos",
+   "aliases": [
+    "lao pdr"
+   ],
+   "nameAr": "لاوس",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "LBN",
+   "numeric": "422",
+   "name": "Lebanon",
+   "aliases": [],
+   "nameAr": "لبنان",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "LSO",
+   "numeric": "426",
+   "name": "Lesotho",
+   "aliases": [],
+   "nameAr": "ليسوتو",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "LVA",
+   "numeric": "428",
+   "name": "Latvia",
+   "aliases": [],
+   "nameAr": "لاتفيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "LBR",
+   "numeric": "430",
+   "name": "Liberia",
+   "aliases": [],
+   "nameAr": "ليبيريا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "LBY",
+   "numeric": "434",
+   "name": "Libya",
+   "aliases": [],
+   "nameAr": "ليبيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "LIE",
+   "numeric": "438",
+   "name": "Liechtenstein",
+   "aliases": [],
+   "nameAr": "ليختنشتاين",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "LTU",
+   "numeric": "440",
+   "name": "Lithuania",
+   "aliases": [],
+   "nameAr": "ليتوانيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "LUX",
+   "numeric": "442",
+   "name": "Luxembourg",
+   "aliases": [],
+   "nameAr": "لوكسمبورغ",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "MAC",
+   "numeric": "446",
+   "name": "Macao",
+   "aliases": [
+    "macau"
+   ],
+   "nameAr": "ماكاو",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "MDG",
+   "numeric": "450",
+   "name": "Madagascar",
+   "aliases": [],
+   "nameAr": "مدغشقر",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "MWI",
+   "numeric": "454",
+   "name": "Malawi",
+   "aliases": [],
+   "nameAr": "مالاوي",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "MYS",
+   "numeric": "458",
+   "name": "Malaysia",
+   "aliases": [],
+   "nameAr": "ماليزيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "MDV",
+   "numeric": "462",
+   "name": "Maldives",
+   "aliases": [],
+   "nameAr": "جزر المالديف",
+   "aliasesAr": [
+    "المالديف"
+   ]
+  },
+  {
+   "iso3": "MLI",
+   "numeric": "466",
+   "name": "Mali",
+   "aliases": [],
+   "nameAr": "مالي",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "MLT",
+   "numeric": "470",
+   "name": "Malta",
+   "aliases": [],
+   "nameAr": "مالطا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "MRT",
+   "numeric": "478",
+   "name": "Mauritania",
+   "aliases": [],
+   "nameAr": "موريتانيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "MUS",
+   "numeric": "480",
+   "name": "Mauritius",
+   "aliases": [],
+   "nameAr": "موريشيوس",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "MEX",
+   "numeric": "484",
+   "name": "Mexico",
+   "aliases": [],
+   "nameAr": "المكسيك",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "MCO",
+   "numeric": "492",
+   "name": "Monaco",
+   "aliases": [],
+   "nameAr": "موناكو",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "MNG",
+   "numeric": "496",
+   "name": "Mongolia",
+   "aliases": [],
+   "nameAr": "منغوليا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "MDA",
+   "numeric": "498",
+   "name": "Moldova",
+   "aliases": [
+    "republic of moldova"
+   ],
+   "nameAr": "مولدوفا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "MNE",
+   "numeric": "499",
+   "name": "Montenegro",
+   "aliases": [],
+   "nameAr": "الجبل الأسود",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "MAR",
+   "numeric": "504",
+   "name": "Morocco",
+   "aliases": [],
+   "nameAr": "المغرب",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "MOZ",
+   "numeric": "508",
+   "name": "Mozambique",
+   "aliases": [],
+   "nameAr": "موزمبيق",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "OMN",
+   "numeric": "512",
+   "name": "Oman",
+   "aliases": [],
+   "nameAr": "عُمان",
+   "aliasesAr": [
+    "سلطنة عمان",
+    "عمان"
+   ]
+  },
+  {
+   "iso3": "NAM",
+   "numeric": "516",
+   "name": "Namibia",
+   "aliases": [],
+   "nameAr": "ناميبيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "NRU",
+   "numeric": "520",
+   "name": "Nauru",
+   "aliases": [],
+   "nameAr": "ناورو",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "NPL",
+   "numeric": "524",
+   "name": "Nepal",
+   "aliases": [],
+   "nameAr": "نيبال",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "NLD",
+   "numeric": "528",
+   "name": "Netherlands",
+   "aliases": [
+    "the netherlands",
+    "holland"
+   ],
+   "nameAr": "هولندا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "NCL",
+   "numeric": "540",
+   "name": "New Caledonia",
+   "aliases": [],
+   "nameAr": "كاليدونيا الجديدة",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "VUT",
+   "numeric": "548",
+   "name": "Vanuatu",
+   "aliases": [],
+   "nameAr": "فانواتو",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "NZL",
+   "numeric": "554",
+   "name": "New Zealand",
+   "aliases": [],
+   "nameAr": "نيوزيلندا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "NIC",
+   "numeric": "558",
+   "name": "Nicaragua",
+   "aliases": [],
+   "nameAr": "نيكاراغوا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "NER",
+   "numeric": "562",
+   "name": "Niger",
+   "aliases": [],
+   "nameAr": "النيجر",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "NGA",
+   "numeric": "566",
+   "name": "Nigeria",
+   "aliases": [],
+   "nameAr": "نيجيريا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "NOR",
+   "numeric": "578",
+   "name": "Norway",
+   "aliases": [],
+   "nameAr": "النرويج",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "FSM",
+   "numeric": "583",
+   "name": "Micronesia",
+   "aliases": [
+    "federated states of micronesia"
+   ],
+   "nameAr": "ميكرونيزيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "MHL",
+   "numeric": "584",
+   "name": "Marshall Islands",
+   "aliases": [],
+   "nameAr": "جزر مارشال",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "PLW",
+   "numeric": "585",
+   "name": "Palau",
+   "aliases": [],
+   "nameAr": "بالاو",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "PAK",
+   "numeric": "586",
+   "name": "Pakistan",
+   "aliases": [],
+   "nameAr": "باكستان",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "PAN",
+   "numeric": "591",
+   "name": "Panama",
+   "aliases": [],
+   "nameAr": "بنما",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "PNG",
+   "numeric": "598",
+   "name": "Papua New Guinea",
+   "aliases": [],
+   "nameAr": "بابوا غينيا الجديدة",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "PRY",
+   "numeric": "600",
+   "name": "Paraguay",
+   "aliases": [],
+   "nameAr": "باراغواي",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "PER",
+   "numeric": "604",
+   "name": "Peru",
+   "aliases": [],
+   "nameAr": "بيرو",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "PHL",
+   "numeric": "608",
+   "name": "Philippines",
+   "aliases": [],
+   "nameAr": "الفلبين",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "POL",
+   "numeric": "616",
+   "name": "Poland",
+   "aliases": [],
+   "nameAr": "بولندا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "PRT",
+   "numeric": "620",
+   "name": "Portugal",
+   "aliases": [],
+   "nameAr": "البرتغال",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "GNB",
+   "numeric": "624",
+   "name": "Guinea-Bissau",
+   "aliases": [
+    "guinea bissau"
+   ],
+   "nameAr": "غينيا بيساو",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "TLS",
+   "numeric": "626",
+   "name": "Timor-Leste",
+   "aliases": [
+    "east timor"
+   ],
+   "nameAr": "تيمور الشرقية",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "PRI",
+   "numeric": "630",
+   "name": "Puerto Rico",
+   "aliases": [],
+   "nameAr": "بورتوريكو",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "QAT",
+   "numeric": "634",
+   "name": "Qatar",
+   "aliases": [],
+   "nameAr": "قطر",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "ROU",
+   "numeric": "642",
+   "name": "Romania",
+   "aliases": [],
+   "nameAr": "رومانيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "RUS",
+   "numeric": "643",
+   "name": "Russia",
+   "aliases": [
+    "russian federation"
+   ],
+   "nameAr": "روسيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "RWA",
+   "numeric": "646",
+   "name": "Rwanda",
+   "aliases": [],
+   "nameAr": "رواندا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "KNA",
+   "numeric": "659",
+   "name": "Saint Kitts and Nevis",
+   "aliases": [],
+   "nameAr": "سانت كيتس ونيفيس",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "LCA",
+   "numeric": "662",
+   "name": "Saint Lucia",
+   "aliases": [],
+   "nameAr": "سانت لوسيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "VCT",
+   "numeric": "670",
+   "name": "Saint Vincent and the Grenadines",
+   "aliases": [],
+   "nameAr": "سانت فنسنت والغرينادين",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "SMR",
+   "numeric": "674",
+   "name": "San Marino",
+   "aliases": [],
+   "nameAr": "سان مارينو",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "STP",
+   "numeric": "678",
+   "name": "Sao Tome and Principe",
+   "aliases": [
+    "são tomé and príncipe"
+   ],
+   "nameAr": "ساو تومي وبرينسيب",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "SAU",
+   "numeric": "682",
+   "name": "Saudi Arabia",
+   "aliases": [
+    "kingdom of saudi arabia",
+    "ksa"
+   ],
+   "nameAr": "السعودية",
+   "aliasesAr": [
+    "المملكة العربية السعودية"
+   ]
+  },
+  {
+   "iso3": "SEN",
+   "numeric": "686",
+   "name": "Senegal",
+   "aliases": [],
+   "nameAr": "السنغال",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "SRB",
+   "numeric": "688",
+   "name": "Serbia",
+   "aliases": [],
+   "nameAr": "صربيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "SYC",
+   "numeric": "690",
+   "name": "Seychelles",
+   "aliases": [],
+   "nameAr": "سيشل",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "SLE",
+   "numeric": "694",
+   "name": "Sierra Leone",
+   "aliases": [],
+   "nameAr": "سيراليون",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "SGP",
+   "numeric": "702",
+   "name": "Singapore",
+   "aliases": [],
+   "nameAr": "سنغافورة",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "SVK",
+   "numeric": "703",
+   "name": "Slovakia",
+   "aliases": [
+    "slovak republic"
+   ],
+   "nameAr": "سلوفاكيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "VNM",
+   "numeric": "704",
+   "name": "Vietnam",
+   "aliases": [
+    "viet nam"
+   ],
+   "nameAr": "فيتنام",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "SVN",
+   "numeric": "705",
+   "name": "Slovenia",
+   "aliases": [],
+   "nameAr": "سلوفينيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "SOM",
+   "numeric": "706",
+   "name": "Somalia",
+   "aliases": [],
+   "nameAr": "الصومال",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "ZAF",
+   "numeric": "710",
+   "name": "South Africa",
+   "aliases": [],
+   "nameAr": "جنوب أفريقيا",
+   "aliasesAr": [
+    "جنوب افريقيا"
+   ]
+  },
+  {
+   "iso3": "ZWE",
+   "numeric": "716",
+   "name": "Zimbabwe",
+   "aliases": [],
+   "nameAr": "زيمبابوي",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "ESP",
+   "numeric": "724",
+   "name": "Spain",
+   "aliases": [],
+   "nameAr": "إسبانيا",
+   "aliasesAr": [
+    "اسبانيا"
+   ]
+  },
+  {
+   "iso3": "SSD",
+   "numeric": "728",
+   "name": "South Sudan",
+   "aliases": [
+    "s. sudan"
+   ],
+   "nameAr": "جنوب السودان",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "SDN",
+   "numeric": "729",
+   "name": "Sudan",
+   "aliases": [],
+   "nameAr": "السودان",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "ESH",
+   "numeric": "732",
+   "name": "Western Sahara",
+   "aliases": [
+    "w. sahara"
+   ],
+   "nameAr": "الصحراء الغربية",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "SUR",
+   "numeric": "740",
+   "name": "Suriname",
+   "aliases": [],
+   "nameAr": "سورينام",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "SWZ",
+   "numeric": "748",
+   "name": "Eswatini",
+   "aliases": [
+    "swaziland"
+   ],
+   "nameAr": "إسواتيني",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "SWE",
+   "numeric": "752",
+   "name": "Sweden",
+   "aliases": [],
+   "nameAr": "السويد",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "CHE",
+   "numeric": "756",
+   "name": "Switzerland",
+   "aliases": [],
+   "nameAr": "سويسرا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "SYR",
+   "numeric": "760",
+   "name": "Syria",
+   "aliases": [
+    "syrian arab republic"
+   ],
+   "nameAr": "سوريا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "TJK",
+   "numeric": "762",
+   "name": "Tajikistan",
+   "aliases": [],
+   "nameAr": "طاجيكستان",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "THA",
+   "numeric": "764",
+   "name": "Thailand",
+   "aliases": [],
+   "nameAr": "تايلاند",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "TGO",
+   "numeric": "768",
+   "name": "Togo",
+   "aliases": [],
+   "nameAr": "توغو",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "TON",
+   "numeric": "776",
+   "name": "Tonga",
+   "aliases": [],
+   "nameAr": "تونغا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "TTO",
+   "numeric": "780",
+   "name": "Trinidad and Tobago",
+   "aliases": [
+    "trinidad"
+   ],
+   "nameAr": "ترينيداد وتوباغو",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "ARE",
+   "numeric": "784",
+   "name": "United Arab Emirates",
+   "aliases": [
+    "uae",
+    "emirates"
+   ],
+   "nameAr": "الإمارات",
+   "aliasesAr": [
+    "الإمارات العربية المتحدة"
+   ]
+  },
+  {
+   "iso3": "TUN",
+   "numeric": "788",
+   "name": "Tunisia",
+   "aliases": [],
+   "nameAr": "تونس",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "TUR",
+   "numeric": "792",
+   "name": "Türkiye",
+   "aliases": [
+    "turkey"
+   ],
+   "nameAr": "تركيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "TKM",
+   "numeric": "795",
+   "name": "Turkmenistan",
+   "aliases": [],
+   "nameAr": "تركمانستان",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "TUV",
+   "numeric": "798",
+   "name": "Tuvalu",
+   "aliases": [],
+   "nameAr": "توفالو",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "UGA",
+   "numeric": "800",
+   "name": "Uganda",
+   "aliases": [],
+   "nameAr": "أوغندا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "UKR",
+   "numeric": "804",
+   "name": "Ukraine",
+   "aliases": [],
+   "nameAr": "أوكرانيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "MKD",
+   "numeric": "807",
+   "name": "North Macedonia",
+   "aliases": [
+    "macedonia"
+   ],
+   "nameAr": "مقدونيا الشمالية",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "EGY",
+   "numeric": "818",
+   "name": "Egypt",
+   "aliases": [],
+   "nameAr": "مصر",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "GBR",
+   "numeric": "826",
+   "name": "United Kingdom",
+   "aliases": [
+    "uk",
+    "great britain",
+    "britain",
+    "england",
+    "scotland",
+    "wales"
+   ],
+   "nameAr": "المملكة المتحدة",
+   "aliasesAr": [
+    "بريطانيا"
+   ]
+  },
+  {
+   "iso3": "TZA",
+   "numeric": "834",
+   "name": "Tanzania",
+   "aliases": [
+    "united republic of tanzania"
+   ],
+   "nameAr": "تنزانيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "USA",
+   "numeric": "840",
+   "name": "United States",
+   "aliases": [
+    "united states of america",
+    "usa",
+    "us",
+    "america"
+   ],
+   "nameAr": "الولايات المتحدة",
+   "aliasesAr": [
+    "الولايات المتحدة الأمريكية",
+    "أمريكا"
+   ]
+  },
+  {
+   "iso3": "BFA",
+   "numeric": "854",
+   "name": "Burkina Faso",
+   "aliases": [],
+   "nameAr": "بوركينا فاسو",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "URY",
+   "numeric": "858",
+   "name": "Uruguay",
+   "aliases": [],
+   "nameAr": "الأوروغواي",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "UZB",
+   "numeric": "860",
+   "name": "Uzbekistan",
+   "aliases": [],
+   "nameAr": "أوزبكستان",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "VEN",
+   "numeric": "862",
+   "name": "Venezuela",
+   "aliases": [],
+   "nameAr": "فنزويلا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "WSM",
+   "numeric": "882",
+   "name": "Samoa",
+   "aliases": [],
+   "nameAr": "ساموا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "YEM",
+   "numeric": "887",
+   "name": "Yemen",
+   "aliases": [],
+   "nameAr": "اليمن",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "ZMB",
+   "numeric": "894",
+   "name": "Zambia",
+   "aliases": [],
+   "nameAr": "زامبيا",
+   "aliasesAr": []
+  },
+  {
+   "iso3": "XKX",
+   "numeric": "",
+   "name": "Kosovo",
+   "aliases": [],
+   "nameAr": "كوسوفو",
+   "aliasesAr": []
+  }
+ ],
+ "iso2": {
+  "AFG": "AF",
+  "ALB": "AL",
+  "DZA": "DZ",
+  "AND": "AD",
+  "AGO": "AO",
+  "ATG": "AG",
+  "AZE": "AZ",
+  "ARG": "AR",
+  "AUS": "AU",
+  "AUT": "AT",
+  "BHS": "BS",
+  "BHR": "BH",
+  "BGD": "BD",
+  "ARM": "AM",
+  "BRB": "BB",
+  "BEL": "BE",
+  "BTN": "BT",
+  "BOL": "BO",
+  "BIH": "BA",
+  "BWA": "BW",
+  "BRA": "BR",
+  "BLZ": "BZ",
+  "SLB": "SB",
+  "BRN": "BN",
+  "BGR": "BG",
+  "MMR": "MM",
+  "BDI": "BI",
+  "BLR": "BY",
+  "KHM": "KH",
+  "CMR": "CM",
+  "CAN": "CA",
+  "CPV": "CV",
+  "CAF": "CF",
+  "LKA": "LK",
+  "TCD": "TD",
+  "CHL": "CL",
+  "CHN": "CN",
+  "TWN": "TW",
+  "COL": "CO",
+  "COM": "KM",
+  "COG": "CG",
+  "COD": "CD",
+  "CRI": "CR",
+  "HRV": "HR",
+  "CUB": "CU",
+  "CYP": "CY",
+  "CZE": "CZ",
+  "BEN": "BJ",
+  "DNK": "DK",
+  "DMA": "DM",
+  "DOM": "DO",
+  "ECU": "EC",
+  "SLV": "SV",
+  "GNQ": "GQ",
+  "ETH": "ET",
+  "ERI": "ER",
+  "EST": "EE",
+  "FLK": "FK",
+  "FJI": "FJ",
+  "FIN": "FI",
+  "FRA": "FR",
+  "ATF": "TF",
+  "DJI": "DJ",
+  "GAB": "GA",
+  "GEO": "GE",
+  "GMB": "GM",
+  "PSE": "PS",
+  "DEU": "DE",
+  "GHA": "GH",
+  "KIR": "KI",
+  "GRC": "GR",
+  "GRL": "GL",
+  "GRD": "GD",
+  "GTM": "GT",
+  "GIN": "GN",
+  "GUY": "GY",
+  "HTI": "HT",
+  "VAT": "VA",
+  "HND": "HN",
+  "HKG": "HK",
+  "HUN": "HU",
+  "ISL": "IS",
+  "IND": "IN",
+  "IDN": "ID",
+  "IRN": "IR",
+  "IRQ": "IQ",
+  "IRL": "IE",
+  "ISR": "IL",
+  "ITA": "IT",
+  "CIV": "CI",
+  "JAM": "JM",
+  "JPN": "JP",
+  "KAZ": "KZ",
+  "JOR": "JO",
+  "KEN": "KE",
+  "PRK": "KP",
+  "KOR": "KR",
+  "KWT": "KW",
+  "KGZ": "KG",
+  "LAO": "LA",
+  "LBN": "LB",
+  "LSO": "LS",
+  "LVA": "LV",
+  "LBR": "LR",
+  "LBY": "LY",
+  "LIE": "LI",
+  "LTU": "LT",
+  "LUX": "LU",
+  "MAC": "MO",
+  "MDG": "MG",
+  "MWI": "MW",
+  "MYS": "MY",
+  "MDV": "MV",
+  "MLI": "ML",
+  "MLT": "MT",
+  "MRT": "MR",
+  "MUS": "MU",
+  "MEX": "MX",
+  "MCO": "MC",
+  "MNG": "MN",
+  "MDA": "MD",
+  "MNE": "ME",
+  "MAR": "MA",
+  "MOZ": "MZ",
+  "OMN": "OM",
+  "NAM": "NA",
+  "NRU": "NR",
+  "NPL": "NP",
+  "NLD": "NL",
+  "NCL": "NC",
+  "VUT": "VU",
+  "NZL": "NZ",
+  "NIC": "NI",
+  "NER": "NE",
+  "NGA": "NG",
+  "NOR": "NO",
+  "FSM": "FM",
+  "MHL": "MH",
+  "PLW": "PW",
+  "PAK": "PK",
+  "PAN": "PA",
+  "PNG": "PG",
+  "PRY": "PY",
+  "PER": "PE",
+  "PHL": "PH",
+  "POL": "PL",
+  "PRT": "PT",
+  "GNB": "GW",
+  "TLS": "TL",
+  "PRI": "PR",
+  "QAT": "QA",
+  "ROU": "RO",
+  "RUS": "RU",
+  "RWA": "RW",
+  "KNA": "KN",
+  "LCA": "LC",
+  "VCT": "VC",
+  "SMR": "SM",
+  "STP": "ST",
+  "SAU": "SA",
+  "SEN": "SN",
+  "SRB": "RS",
+  "SYC": "SC",
+  "SLE": "SL",
+  "SGP": "SG",
+  "SVK": "SK",
+  "VNM": "VN",
+  "SVN": "SI",
+  "SOM": "SO",
+  "ZAF": "ZA",
+  "ZWE": "ZW",
+  "ESP": "ES",
+  "SSD": "SS",
+  "SDN": "SD",
+  "ESH": "EH",
+  "SUR": "SR",
+  "SWZ": "SZ",
+  "SWE": "SE",
+  "CHE": "CH",
+  "SYR": "SY",
+  "TJK": "TJ",
+  "THA": "TH",
+  "TGO": "TG",
+  "TON": "TO",
+  "TTO": "TT",
+  "ARE": "AE",
+  "TUN": "TN",
+  "TUR": "TR",
+  "TKM": "TM",
+  "TUV": "TV",
+  "UGA": "UG",
+  "UKR": "UA",
+  "MKD": "MK",
+  "EGY": "EG",
+  "GBR": "GB",
+  "TZA": "TZ",
+  "USA": "US",
+  "BFA": "BF",
+  "URY": "UY",
+  "UZB": "UZ",
+  "VEN": "VE",
+  "WSM": "WS",
+  "YEM": "YE",
+  "ZMB": "ZM",
+  "XKX": "XK"
+ },
+ "pinPoints": {
+  "BHR": [
+   50.55,
+   26.05
+  ],
+  "SGP": [
+   103.82,
+   1.35
+  ],
+  "MDV": [
+   73.22,
+   3.2
+  ],
+  "MLT": [
+   14.4,
+   35.9
+  ],
+  "SYC": [
+   55.45,
+   -4.65
+  ],
+  "MUS": [
+   57.55,
+   -20.3
+  ],
+  "COM": [
+   43.3,
+   -11.7
+  ],
+  "CPV": [
+   -23.6,
+   15.1
+  ],
+  "STP": [
+   6.6,
+   0.3
+  ],
+  "AND": [
+   1.55,
+   42.55
+  ],
+  "MCO": [
+   7.42,
+   43.74
+  ],
+  "LIE": [
+   9.55,
+   47.15
+  ],
+  "SMR": [
+   12.46,
+   43.94
+  ],
+  "VAT": [
+   12.45,
+   41.9
+  ],
+  "BRB": [
+   -59.55,
+   13.15
+  ],
+  "LCA": [
+   -60.97,
+   13.9
+  ],
+  "GRD": [
+   -61.68,
+   12.1
+  ],
+  "VCT": [
+   -61.2,
+   13.25
+  ],
+  "ATG": [
+   -61.8,
+   17.1
+  ],
+  "DMA": [
+   -61.35,
+   15.4
+  ],
+  "KNA": [
+   -62.75,
+   17.3
+  ],
+  "WSM": [
+   -172.1,
+   -13.75
+  ],
+  "TON": [
+   -175.2,
+   -21.2
+  ],
+  "KIR": [
+   173.0,
+   1.4
+  ],
+  "TUV": [
+   179.2,
+   -8.5
+  ],
+  "NRU": [
+   166.93,
+   -0.53
+  ],
+  "PLW": [
+   134.5,
+   7.5
+  ],
+  "MHL": [
+   171.2,
+   7.1
+  ],
+  "FSM": [
+   158.2,
+   6.9
+  ],
+  "HKG": [
+   114.17,
+   22.3
+  ],
+  "MAC": [
+   113.55,
+   22.17
+  ],
+  "CAN": [
+   -105.0,
+   57.0
+  ],
+  "USA": [
+   -98.0,
+   39.0
+  ],
+  "RUS": [
+   95.0,
+   62.0
+  ],
+  "NOR": [
+   9.0,
+   61.5
+  ],
+  "CHL": [
+   -71.0,
+   -34.0
+  ],
+  "HRV": [
+   15.8,
+   45.6
+  ],
+  "MYS": [
+   102.0,
+   4.0
+  ],
+  "IDN": [
+   113.0,
+   -1.5
+  ],
+  "VNM": [
+   108.0,
+   15.0
+  ],
+  "PHL": [
+   121.0,
+   15.5
+  ],
+  "JPN": [
+   138.5,
+   36.2
+  ],
+  "NZL": [
+   172.5,
+   -42.0
+  ],
+  "GRC": [
+   22.0,
+   39.5
+  ]
+ },
+ "uncodedFeatures": {
+  "N. Cyprus": "CYP",
+  "Somaliland": "SOM",
+  "Kosovo": "XKX"
+ }
+}

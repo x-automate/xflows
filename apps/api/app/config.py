@@ -17,7 +17,9 @@ class Settings(BaseSettings):
     litellm_api_key: str | None = None
     litellm_master_key: str | None = None
     litellm_model_alias: str = "gpt-4o-mini"
-    cors_origins: str = "http://localhost:4173,http://127.0.0.1:4173"
+    # Default SearXNG for Web Search nodes; a project's searxngBaseUrl overrides it.
+    searxng_base_url: str = ""
+    cors_origins: str = "http://localhost:10100,http://127.0.0.1:10100"
     database_url: str = "postgresql://postgres:postgres@postgres:5432/xflows"
     redis_url: str = "redis://redis:6379/0"
     # Postgres is often still starting when the API boots (or its DNS name is not

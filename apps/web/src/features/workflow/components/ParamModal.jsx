@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { CATEGORY_COLORS, getComponentMeta } from "../catalog/catalog-meta";
+import { CATEGORY_COLORS, getComponentMeta, isParamVisible } from "../catalog/catalog-meta";
+import { textParamValue } from "./textParamValue";
+import FileParamField from "./FileParamField";
 
 function ParamModal({ node, onClose, onSave }) {
   const meta = getComponentMeta(node.componentId);
@@ -42,7 +44,7 @@ function ParamModal({ node, onClose, onSave }) {
           {meta.params.length === 0 && (
             <div className="wf-empty-mini">No parameters to configure.</div>
           )}
-          {meta.params.map((param) => (
+          {meta.params.filter((param) => isParamVisible(param, vals)).map((param) => (
             <div className="wf-field" key={param.name}>
               <label>
                 <span className="wf-field-name">{param.name}</span>
@@ -85,8 +87,15 @@ function ParamModal({ node, onClose, onSave }) {
               {param.type === "textarea" && (
                 <textarea
                   rows={5}
-                  value={vals[param.name] ?? ""}
+                  value={textParamValue(vals[param.name])}
                   onChange={(event) => setParam(param.name, event.target.value)}
+                />
+              )}
+              {param.type === "file" && (
+                <FileParamField
+                  param={param}
+                  values={vals}
+                  onChange={(patch) => setVals((previous) => ({ ...previous, ...patch }))}
                 />
               )}
               {param.type === "bool" && (

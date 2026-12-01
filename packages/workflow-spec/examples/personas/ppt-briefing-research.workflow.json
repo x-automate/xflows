@@ -1,0 +1,64 @@
+{
+  "$schema": "../../workflow.schema.json",
+  "id": "wf_ppt_briefing_research",
+  "name": "Briefing slide from a template, researched on the web and in the knowledge base",
+  "description": "Input is the user's notes as text, or JSON {\"notes\": \"...\", \"subject\": \"...\", \"photoUrl\": \"...\"}. Web Search (SearXNG) and the Knowledge Base gather background on the subject; the LLM writes every template field from the notes and that research; the Report fills the template. Set the field key of images to your template's picture (see Inspect's fields).",
+  "version": 1,
+  "status": "draft",
+  "nodes": [
+    { "id": "inp", "componentId": "Input", "x": 40, "y": 200, "params": {} },
+    { "id": "web", "componentId": "WebSearch", "x": 280, "y": 40, "params": {
+        "query": "{input.subject|default:$input} biography",
+        "topK": 5,
+        "output": "text"
+      }, "timeoutS": 30, "onError": "continue" },
+    { "id": "kb_docs", "componentId": "KnowledgeBase", "x": 280, "y": 200, "params": {
+        "collection": "briefings",
+        "query": "{input.subject|default:$input}",
+        "topK": 4,
+        "output": "text"
+      } },
+    { "id": "tpl", "componentId": "PowerPointTemplate", "x": 40, "y": 400, "params": {
+        "templateSource": "project",
+        "templateId": "",
+        "templateName": ""
+      } },
+    { "id": "inspect", "componentId": "PowerPointTemplateInspect", "x": 280, "y": 400, "params": {
+        "templateSource": "upstream",
+        "output": "json"
+      } },
+    { "id": "prm", "componentId": "PromptTemplate", "x": 560, "y": 220, "params": {
+        "system": "You are a careful author of official briefings. You write only what the sources support, in the language of the template.",
+        "template": "You are filling a PowerPoint briefing template.\n\nTEMPLATE FIELDS\nEach line gives a field key and the SAMPLE text now in that field. A sample shows the language, tone, format and length to follow. Its facts are about someone else: never reuse them.\n{nodes.inspect.text}\n\nUSER'S NOTES\n{nodes.inp}\n\nKNOWLEDGE BASE PASSAGES\n{nodes.kb_docs|default:None.}\n\nWEB SEARCH RESULTS\n{nodes.web|default:None.}\n\nReturn a value for every field:\n- Logistics (dates, times, places, names of staff) come only from the user's notes.\n- Background on the subject may also use the passages and search results. Prefer the notes when they disagree.\n- Write in the sample's language and format, within any limit shown; translate source text when needed. Never pad a field to reach the sample's length.\n- A field whose sample is a fixed label or heading that fits any deck keeps its sample text unchanged.\n- Use only these sources: add nothing from your own knowledge, and no opinion or praise they do not state. If they do not give a field's fact, return an empty string for that field.\n- A table is a list of rows, each a list of cell strings in the column order shown, without the header.",
+        "outputSchema": "{nodes.inspect.fillSchema}"
+      } },
+    { "id": "llm", "componentId": "LLM", "x": 800, "y": 220, "params": {
+        "temperature": 0.2,
+        "max_tokens": 4000
+      }, "timeoutS": 120 },
+    { "id": "ppt", "componentId": "PowerPointReport", "x": 1040, "y": 300, "params": {
+        "mode": "fill_template",
+        "templateSource": "upstream",
+        "data": "{nodes.llm}",
+        "images": "{\"slide1.Picture_2\": \"{nodes.inp.photoUrl}\"}",
+        "fileName": "briefing-{run.id}.pptx",
+        "output": "url"
+      }, "timeoutS": 120 },
+    { "id": "out", "componentId": "Output", "x": 1280, "y": 300, "params": {} }
+  ],
+  "edges": [
+    { "id": "e_inp_web", "source": "inp", "target": "web", "kind": "data" },
+    { "id": "e_inp_kb", "source": "inp", "target": "kb_docs", "kind": "data" },
+    { "id": "e_inp_prm", "source": "inp", "target": "prm", "kind": "data" },
+    { "id": "e_web_prm", "source": "web", "target": "prm", "kind": "data" },
+    { "id": "e_kb_prm", "source": "kb_docs", "target": "prm", "kind": "data" },
+    { "id": "e_tpl_inspect", "source": "tpl", "target": "inspect", "kind": "data" },
+    { "id": "e_inspect_prm", "source": "inspect", "target": "prm", "kind": "data" },
+    { "id": "e_prm_llm", "source": "prm", "target": "llm", "kind": "data" },
+    { "id": "e_tpl_ppt", "source": "tpl", "target": "ppt", "kind": "data" },
+    { "id": "e_llm_ppt", "source": "llm", "target": "ppt", "kind": "data" },
+    { "id": "e_inp_ppt", "source": "inp", "target": "ppt", "kind": "data" },
+    { "id": "e_ppt_out", "source": "ppt", "target": "out", "kind": "data" }
+  ],
+  "metadata": { "persona": "report", "kind": "template-fill-research" }
+}

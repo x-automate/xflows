@@ -104,6 +104,34 @@ refuses to place them, that path is only reachable via an imported
   should be split into "not built" and "built but reduced", since today both
   are unplaceable.
 
+### Documents, data and search pass (2026-11-04)
+
+These nodes were `working` in the catalog, and their tests passed, but the tests used fake seams.
+Checked on the live stack with a real 3.4 MB template, `azure/gpt-4o` and PostgreSQL. All are
+**[fixed]**; see the [guide](../guides/documents-data-search.md).
+
+| Finding | Cause |
+|---|---|
+| `fill_template` through the worker "succeeded" with a blank 0-slide deck | The worker posted to an API route that never existed, and silently fell back to `Presentation()` |
+| A real template could not be filled: Inspect found nothing | Only `{{tags}}` were read; a finished deck has text boxes, tables and pictures |
+| Generating with a title and data gave a 0-slide deck | `title`, `subtitle`, `data`, `theme` and `includeSummarySlide` were never read |
+| The default Report params failed on plain text | `data` had to parse as JSON |
+| `{{tags}}` split across runs, or in tables, groups and notes, stayed in the deck | Replacement worked on one run of a top-level shape |
+| `project` templates could not be used | No upload or storage existed |
+| `output: url` returned no URL, and `metadata` returned the whole file | Neither was implemented |
+| A file picked on Inspect or Report was ignored | Every source's params were always shown, including where `templateSource: upstream` ignores them |
+| Templates over 2 MB left Temporal for the local path, silently | Their bytes travelled in node params |
+| Both shipped LLM schemas were rejected by OpenAI and Azure | `strict: true` was always sent, on schemas strict mode refuses |
+| An LLM's `outputSchema` disappeared when a provider was added | The provider's empty param overwrote it in the merge |
+| Web Search had no SearXNG, and its `query` was searched literally | DuckDuckGo was hard-coded and the param was not rendered |
+| A failed search returned the input as if it were results | Errors were swallowed |
+| A Database Query with no config read the platform's database, secrets table included | It fell back to the API's own `DATABASE_URL` |
+| `databaseUser`, `databasePassword` and `connection` had no effect | Only `databaseUrl` was read |
+| `timeoutS` was ignored, and rows were all fetched before `maxRows` applied | Neither reached the driver |
+| Vector columns were never detected, and empty results named no columns | `data_type` is `USER-DEFINED`; columns came from the first row |
+| `VectorSearch` `minScore` dropped the best matches | Scores were distances, where lower is closer |
+| `VectorSearch` put `table` and `returnColumns` into SQL as written | Now validated and quoted |
+
 ## 3. Connections and edges
 
 ### The red dashed edge
@@ -213,10 +241,12 @@ formatted message as its value, so everything downstream of it gets real text.
 `"IfElse (gate) failed: IfElse: value does not contain 'refund'"` at the Output
 instead of an empty string.
 
-Still **[open]** for branches that do *not* pass through `ErrorLog`:
-`PromptTemplate` has no `{error}` substitution, so a recovery prompt cannot
-quote the failure directly. Adding `{error}` / `{error.message}` to the
-template substitution would finish the job.
+**[fixed in XP-2]** for branches that do *not* pass through `ErrorLog`:
+templates now resolve `{error}` / `{error.message}` / `{error.nodeId}`, so a
+recovery prompt can quote the failure directly, and `{error|json}` /
+JSON Transform keep it valid inside JSON. See
+[template variables](../features/node-catalog.md#template-variables) and the
+[persona backlog](../backlog/persona-workflows.md).
 
 ## 4. Dashboard **[fixed]**
 
@@ -347,6 +377,7 @@ action buttons still need building.
 |---|---|---|
 | Approval UI (approve / reject / request changes) | `apps/web` + existing endpoints | small — endpoints exist |
 | Per-node status emitted during the run, not after | `packages/xflows-engine/graph.py` | medium — runner signature |
-| Error payload reachable from node params (`{error}`) | engine + `PromptTemplate` | small |
-| Config edges consumed by the engine, or marked inert in the UI | `graph.py` or `Canvas.jsx` | medium / trivial |
+| ~~Error payload reachable from node params (`{error}`)~~ — done in XP-2 | engine + `PromptTemplate` | — |
+| Config edges consumed by the engine, or marked inert in the UI (Vector DB is now `partial`; retrieval moved to the data-flow Knowledge Base node, XP-6) | `graph.py` or `Canvas.jsx` | medium / trivial |
+| ~~HTTP headers, body and auth (XF-09)~~ — done in XP-4; `HttpRequest` is `working` | engine | — |
 | Cross-project runs endpoint for a real dashboard | `apps/api` | small |

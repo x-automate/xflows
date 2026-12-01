@@ -1,4 +1,4 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:10101";
 
 async function parseResponse(response) {
   if (!response.ok) {
@@ -108,6 +108,89 @@ export async function updateProjectTrigger(projectId, triggerId, payload) {
     body: JSON.stringify(payload),
   });
   return parseResponse(response);
+}
+
+export async function getWorkflow(workflowId) {
+  const response = await fetch(`${API_BASE_URL}/workflows/${workflowId}`);
+  if (response.status === 404) return null;
+  return parseResponse(response);
+}
+
+// XP-8: freeze the saved graph as wf_<projectId>_published for external callers.
+export async function publishProject(projectId) {
+  const response = await fetch(`${API_BASE_URL}/projects/${projectId}/publish`, { method: "POST" });
+  return parseResponse(response);
+}
+
+// XP-6: the project's knowledge base documents.
+export async function listKnowledge(projectId, collection) {
+  const suffix = collection ? `?collection=${encodeURIComponent(collection)}` : "";
+  const response = await fetch(`${API_BASE_URL}/projects/${projectId}/knowledge${suffix}`);
+  return parseResponse(response);
+}
+
+export async function uploadKnowledge(projectId, payload) {
+  const response = await fetch(`${API_BASE_URL}/projects/${projectId}/knowledge`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse(response);
+}
+
+// PDF, DOCX and PPTX: the file is the raw body, and the API extracts its text.
+export async function uploadKnowledgeFile(projectId, file, collection) {
+  const query = new URLSearchParams({ name: file.name, collection });
+  const response = await fetch(`${API_BASE_URL}/projects/${projectId}/knowledge?${query}`, {
+    method: "POST",
+    headers: { "Content-Type": file.type || "application/octet-stream" },
+    body: file,
+  });
+  return parseResponse(response);
+}
+
+export async function deleteKnowledge(projectId, docId) {
+  const response = await fetch(`${API_BASE_URL}/projects/${projectId}/knowledge/${docId}`, {
+    method: "DELETE",
+  });
+  return parseResponse(response);
+}
+
+export async function searchKnowledge(projectId, payload) {
+  const response = await fetch(`${API_BASE_URL}/projects/${projectId}/knowledge/search`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse(response);
+}
+
+// Project files: templates selected on nodes and documents runs produce.
+export async function uploadProjectFile(projectId, file, kind = "file") {
+  const query = new URLSearchParams({ name: file.name, kind });
+  const response = await fetch(`${API_BASE_URL}/projects/${projectId}/files?${query}`, {
+    method: "POST",
+    headers: { "Content-Type": file.type || "application/octet-stream" },
+    body: file,
+  });
+  return parseResponse(response);
+}
+
+export async function listProjectFiles(projectId, kind) {
+  const suffix = kind ? `?kind=${encodeURIComponent(kind)}` : "";
+  const response = await fetch(`${API_BASE_URL}/projects/${projectId}/files${suffix}`);
+  return parseResponse(response);
+}
+
+export async function deleteProjectFile(projectId, fileId) {
+  const response = await fetch(`${API_BASE_URL}/projects/${projectId}/files/${fileId}`, {
+    method: "DELETE",
+  });
+  return parseResponse(response);
+}
+
+export function projectFileHref(url) {
+  return `${API_BASE_URL}${url}`;
 }
 
 // The API sends every run event as a *named* SSE event (`event: <type>`), so

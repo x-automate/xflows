@@ -57,11 +57,13 @@ class PostgresStoreEventDedupeTests(unittest.IsolatedAsyncioTestCase):
             self.skipTest("XFLOW_TEST_DATABASE_URL not set")
         import asyncpg
 
+        from app.persistence import SCHEMA_SQL
         from app.store import PostgresStore
 
         pool = await asyncpg.create_pool(database_url, min_size=1, max_size=2)
         store = PostgresStore(pool, None)
         try:
+            await pool.execute(SCHEMA_SQL)
             workflow = await store.create_workflow(
                 WorkflowCreateRequest(
                     id=f"wf_{uuid.uuid4().hex[:8]}",

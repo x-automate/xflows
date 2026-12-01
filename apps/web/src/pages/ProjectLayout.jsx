@@ -68,8 +68,10 @@ function ProjectLayout() {
         <nav className="project-tabs">
           <NavLink to={`${base}/flow`}>Flow</NavLink>
           <NavLink to={`${base}/configs`}>Configs</NavLink>
+          <NavLink to={`${base}/knowledge`}>Knowledge</NavLink>
           <NavLink to={`${base}/trigger`}>Trigger</NavLink>
           <NavLink to={`${base}/logs`}>Logs</NavLink>
+          <NavLink to={`${base}/json`}>Import / Export</NavLink>
         </nav>
       </div>
       <Outlet context={{ project }} />

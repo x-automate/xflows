@@ -6,20 +6,29 @@ from .executors import (
     ApprovalExecutor,
     ChatLikeExecutor,
     CodegenExecutor,
+    DatabaseQueryExecutor,
+    DelegationsMapExecutor,
     ErrorLogExecutor,
     HttpRequestExecutor,
     IfElseExecutor,
     InputExecutor,
+    JsonTransformExecutor,
+    KnowledgeBaseExecutor,
     LangfuseTracerExecutor,
     LangsmithTracerExecutor,
     LiteLlmExecutor,
     LoudFailureExecutor,
     OutputExecutor,
+    PowerPointReportExecutor,
+    PowerPointTemplateExecutor,
+    PowerPointTemplateInspectExecutor,
     PromptTemplateExecutor,
     SchemaValidateExecutor,
+    SpreadsheetReadExecutor,
     SubWorkflowExecutor,
     SwitchExecutor,
     TraceLogExecutor,
+    VectorSearchExecutor,
     VectorStoreExecutor,
     WaitExecutor,
     WebhookTriggerExecutor,
@@ -71,4 +80,13 @@ def create_default_registry() -> NodeRegistry:
     registry.register(SubWorkflowExecutor())
     registry.register(VectorStoreExecutor())
     registry.register(WebSearchExecutor())
+    registry.register(JsonTransformExecutor())
+    registry.register(KnowledgeBaseExecutor())
+    registry.register(DatabaseQueryExecutor())
+    registry.register(VectorSearchExecutor())
+    registry.register(PowerPointReportExecutor())
+    registry.register(PowerPointTemplateExecutor())
+    registry.register(PowerPointTemplateInspectExecutor())
+    registry.register(SpreadsheetReadExecutor())
+    registry.register(DelegationsMapExecutor())
     return registry

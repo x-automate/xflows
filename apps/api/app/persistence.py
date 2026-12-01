@@ -108,6 +108,32 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
     PRIMARY KEY (workflow_id, idempotency_key)
 );
 
+CREATE TABLE IF NOT EXISTS knowledge_documents (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    collection TEXT NOT NULL,
+    name TEXT NOT NULL,
+    content_type TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    chunk_count INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    chunks JSONB NOT NULL DEFAULT '[]'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS project_files (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    run_id TEXT NULL,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL,
+    content_type TEXT NOT NULL,
+    size_bytes BIGINT NOT NULL,
+    sha256 TEXT NOT NULL,
+    content BYTEA NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_projects_updated_at ON projects(updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_workflows_project_id ON workflows(project_id);
 CREATE INDEX IF NOT EXISTS idx_workflows_created_at ON workflows(created_at DESC);
@@ -117,6 +143,8 @@ CREATE INDEX IF NOT EXISTS idx_runs_started_created ON runs(COALESCE(started_at,
 CREATE INDEX IF NOT EXISTS idx_run_events_run_id_id ON run_events(run_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_run_events_run_event_key ON run_events (run_id, event_key) WHERE event_key IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_idempotency_expiry ON idempotency_keys(expires_at);
+CREATE INDEX IF NOT EXISTS idx_knowledge_documents_project_collection ON knowledge_documents(project_id, collection);
+CREATE INDEX IF NOT EXISTS idx_project_files_project_kind ON project_files(project_id, kind, created_at DESC);
 """
 
 
@@ -158,7 +186,7 @@ def _connect_failure_hint(dsn: str, error: BaseException) -> str:
             f"`docker compose --profile core up` starts both. Running the API outside "
             f"compose (a bare `uvicorn`, or a container started with `docker run`) cannot "
             f"resolve {host!r}: point DATABASE_URL at a reachable host such as "
-            f"localhost:5432, or set PERSISTENCE_MODE=memory for a throwaway instance."
+            f"localhost:10103, or set PERSISTENCE_MODE=memory for a throwaway instance."
         )
     elif isinstance(error, (ConnectionRefusedError, OSError)):
         cause = "the host resolved but refused the connection"
